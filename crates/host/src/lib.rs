@@ -373,6 +373,26 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let webview = OffscreenWebView::new(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
+    // The player's own folders are mapped before the page is asked for. Asked for afterwards, the page can load
+    // first, ask for its wallpaper's or its map's file, be told this host has nothing, and keep those images
+    // broken until it reloads: the cab's wallpaper black, the Maps app with nothing to draw. (WebView2 only
+    // takes a virtual host mapping for pages that haven't been to that host yet.)
+    let maps_dir = config.data_dir.join("maps");
+    let _ = std::fs::create_dir_all(&maps_dir);
+    webview.map_folder_to_any_page("westplay.maps", &maps_dir)?;
+    // The player's own wallpapers and icon sets (customize.rs), listed off this thread: deciding whether an
+    // image is dark or light decodes it, which mustn't hold the screen up.
+    let customize_dir = config.data_dir.join(customize::FOLDER);
+    let _ = std::fs::create_dir_all(&customize_dir);
+    webview.map_folder_to_any_page("westplay.customize", &customize_dir)?;
+    // Player: the game's music folder, listed off this thread (music_folder.rs); its songs' covers for the page.
+    let music_covers = config.data_dir.join("music-covers");
+    let _ = std::fs::create_dir_all(&music_covers);
+    webview.map_folder_to_any_page(music_folder::COVERS_HOST, &music_covers)?;
+    // Safari: its tabs' pictures for its tab overview (safari.rs).
+    let safari_pictures = config.data_dir.join("safari-tabs");
+    let _ = std::fs::create_dir_all(&safari_pictures);
+    webview.map_folder_to_any_page(safari::TABS_HOST, &safari_pictures)?;
     // WestPlay's page on the truck's instrument cluster (Settings › Display & Performance › Instrument Cluster):
     // its own page on the frame's bottom half, in the cabin's own WebView2 profile, so the cabin page tells it
     // what to draw through the page's own localStorage (`westplay-cluster`). Its page is the installed cabin
@@ -416,24 +436,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         Content::Html(_) => String::new(),
         Content::Folder { .. } => "westplay.cabin".to_string(),
     });
-    // The player's maps, built from their game (maps.rs), for the cab's Maps app.
-    let maps_dir = config.data_dir.join("maps");
-    let _ = std::fs::create_dir_all(&maps_dir);
-    webview.map_folder_to_any_page("westplay.maps", &maps_dir)?;
-    // The player's own wallpapers and icon sets (customize.rs), listed off this thread: deciding whether an
-    // image is dark or light decodes it, which mustn't hold the screen up.
-    let customize_dir = config.data_dir.join(customize::FOLDER);
-    let _ = std::fs::create_dir_all(&customize_dir);
-    webview.map_folder_to_any_page("westplay.customize", &customize_dir)?;
-    // Player: the game's music folder, listed off this thread (music_folder.rs); its songs' covers for the page.
-    let music_covers = config.data_dir.join("music-covers");
-    let _ = std::fs::create_dir_all(&music_covers);
-    webview.map_folder_to_any_page(music_folder::COVERS_HOST, &music_covers)?;
+    // The player's maps and wallpapers are mapped above, before the page: only the music folder's listing is
+    // left to start here.
     let music_watch = music_folder::FolderWatch::start(music_covers);
-    // Safari: its tabs' pictures for its tab overview (safari.rs).
-    let safari_pictures = config.data_dir.join("safari-tabs");
-    let _ = std::fs::create_dir_all(&safari_pictures);
-    webview.map_folder_to_any_page(safari::TABS_HOST, &safari_pictures)?;
     // The folder and its songs as last listed (sent again when the page reloads).
     let mut music_dir: Option<PathBuf> = None;
     let mut music_listing: Option<String> = None;

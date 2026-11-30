@@ -3,6 +3,19 @@
 What changed in each release of WestPlay. The newest release's notes are what the app shows when it offers the
 update.
 
+## 3.0.3+1 (2026-11-30)
+
+### 修复
+
+- **网页远程的车机画面全黑** —— 车机的共享帧纹理从 Vision Dash 起变成 1280 x 1440（车机在上、仪表在下），
+  镜像那边仍按 1280 x 720 整块拷贝，尺寸对不上，`CopyResource` 会直接丢弃，一帧都拷不进 staging，
+  `/stream` 也就没有画面。现在改用 `CopySubresourceRegion` 只取车机那 1280 x 720，出帧正常。
+  浏览器里那页要重新打开一次：配对 token 每次启动都换，旧 token 的页面会一直停在黑屏。
+- **更新之后读不出地图或壁纸** —— 车机页面用的 `https://westplay.maps`、`https://westplay.customize`
+  这些虚拟域名，原来是在页面打开之后才注册的。页面先跑起来去取图，那时域名还没有东西，图片就一直坏着，
+  地图和壁纸轮流中招（每次装完新版本第一次启动最容易撞上）。现在四个玩家目录（地图、壁纸与图标、音乐封面、
+  Safari 标签图）的映射全部提前到打开页面之前。
+
 ## 3.0.3 (2026-11-30)
 
 ### 新功能

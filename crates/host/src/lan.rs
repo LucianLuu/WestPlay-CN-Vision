@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use image::codecs::jpeg::JpegEncoder;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CPU_ACCESS_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC,
-    D3D11_USAGE_STAGING, ID3D11DeviceContext, ID3D11Texture2D,
+    D3D11_BOX, D3D11_CPU_ACCESS_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING, ID3D11DeviceContext, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::DXGI_ERROR_WAS_STILL_DRAWING;
 use windows::core::Result as WinResult;
@@ -564,6 +564,9 @@ fn sha1(input: &[u8]) -> [u8; 20] {
 /// Only one staging texture is in flight, so it cannot be overwritten while the worker maps it.
 pub struct Tap {
     shared: Arc<Shared>,
+    /// The staging texture's size: the cabin page's rows of the frame, the part the mirror copies.
+    width: u32,
+    height: u32,
     free: Receiver<ID3D11Texture2D>,
     free_sender: SyncSender<ID3D11Texture2D>,
     frames: SyncSender<ID3D11Texture2D>,
@@ -613,6 +616,10 @@ impl Tap {
                                 .is_ok()
                             {
                                 encode_hub.publish(jpeg);
+                                static FIRST: std::sync::Once = std::sync::Once::new();
+                                FIRST.call_once(|| {
+                                    crate::log!("LAN mirror: its first frame is out ({FRAME_WIDTH} x {FRAME_HEIGHT})")
+                                });
                             }
                         }
                         Err(e) if e.code() != DXGI_ERROR_WAS_STILL_DRAWING => {
@@ -624,7 +631,7 @@ impl Tap {
                 }
             })
             .map_err(|_| windows::core::Error::empty())?;
-        Ok(Self { shared, free, free_sender: free_tx, frames, last: Cell::new(Instant::now() - FPS_INTERVAL), worker })
+        Ok(Self { shared, width, height, free, free_sender: free_tx, frames, last: Cell::new(Instant::now() - FPS_INTERVAL), worker })
     }
 
     pub fn failed(&self) -> bool {
@@ -645,9 +652,13 @@ impl Tap {
             let _ = self.free_sender.try_send(staging);
             return Some(lock);
         }
-        // SAFETY: GPU copy is queued only, staging is not mapped or reused until returned by worker.
+        // SAFETY: GPU copy is queued only, staging is not mapped or reused until returned by worker. The frame
+        // carries the cabin page's rows on its top half and the cluster page's below it: the mirror copies the
+        // cabin's, the staging being that page's size. A `CopyResource` whole would be between two textures of
+        // different heights, which Direct3D refuses, leaving the staging as it was (the page showed black).
         unsafe {
-            context.CopyResource(&staging, &frame.texture);
+            let cabin = D3D11_BOX { left: 0, top: 0, front: 0, right: self.width, bottom: self.height, back: 1 };
+            context.CopySubresourceRegion(&staging, 0, 0, 0, 0, &frame.texture, 0, Some(&cabin));
             context.Flush(); // enqueue work only; never wait for GPU completion on the STA
         }
         frame.unlock();
