@@ -19,7 +19,7 @@
 //! second with the page using almost nothing, 2026-11-09) shows as such. And which screen the cab showed, and how
 //! many of the page's frames came late.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -90,6 +90,8 @@ pub struct Meter {
     /// What Chromium draws the cab with (WebGL's renderer), once the page has said.
     renderer: Rc<RefCell<Option<String>>>,
     renderer_asked: bool,
+    /// The frames a second the page last said it drew, and when it said it.
+    page: Rc<Cell<Option<(Instant, f64)>>>,
     /// The graphics card's engines' use, as Windows counts it (`None`: it can't be read here).
     gpu: Option<GpuUse>,
     gpu_tried: bool,
@@ -119,6 +121,7 @@ impl Meter {
             parts: Rc::default(),
             renderer: Rc::default(),
             renderer_asked: false,
+            page: Rc::default(),
             gpu: None,
             gpu_tried: false,
         }
@@ -155,8 +158,12 @@ impl Meter {
             // as they're taken: state/frameMeter.ts).
             let asked = cab.run_script("window.westplayReport?.() ?? null", {
                 let line = line.clone();
+                let page = self.page.clone();
                 move |json| {
                     let report = serde_json::from_str::<PageReport>(&json).ok();
+                    if let Some(report) = &report {
+                        page.set(Some((Instant::now(), report.frames / seconds)));
+                    }
                     crate::log!("{}", with_page(&line, report.as_ref(), seconds));
                 }
             });
@@ -165,6 +172,16 @@ impl Meter {
             }
             self.begin(now, &sample, profiles);
         }
+    }
+
+    /// Whether the cab page is drawing frames (`false`: it hasn't said, or hasn't said lately, or draws few): a
+    /// page drawing frames Windows' capture doesn't deliver is one its visual has stopped reaching
+    /// (`capture.rs` `stalled`).
+    pub fn page_draws(&self, now: Instant) -> bool {
+        const LATE: Duration = Duration::from_secs(2);
+        self.page
+            .get()
+            .is_some_and(|(at, rate)| now.saturating_duration_since(at) <= WINDOW + LATE && rate >= 20.0)
     }
 
     fn begin(&mut self, now: Instant, sample: &Sample, profiles: &[(Profile, &ICoreWebView2Environment)]) {

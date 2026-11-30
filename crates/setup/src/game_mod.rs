@@ -272,14 +272,50 @@ fn own_screen_files(
         }
     };
     let mut interiors = 0;
+    // The cluster's page in the truck's own dashboard script: a copy of the game's under a path of WestPlay's,
+    // the game's own replaced by it in the screens file (a mod's copy of the game's path, as YTHQ GPS's, is mounted
+    // after WestPlay's and would be the one drawn: owner 2026-11-28, "仪表盘没生效").
+    let mut dashboards: Vec<(String, String)> = Vec::new();
     for dir in own.interiors {
         let screens_path = format!("{dir}/{}", own.screens);
-        let screens = replace_once(
+        let mut screens = replace_once(
             &read(&screens_path)?,
             &format!("\"/{}\"", own.source),
             &format!("\"/{script}\""),
             &screens_path,
         )?;
+        let dashboard = screens
+            .lines()
+            .find(|line| line.trim_start().starts_with("dashboard_path"))
+            .and_then(|line| line.split('"').nth(1))
+            .map(|path| path.trim_start_matches('/').to_owned())
+            .filter(|path| path.starts_with("ui/dashboard/"));
+        if let Some(dashboard) = dashboard {
+            let ours = format!("ui/dashboard/westplay_{}.sii", own.layout.replace('-', "_"));
+            if !dashboards.iter().any(|(path, _)| *path == ours) {
+                let text = match game.read(&dashboard).map_err(|error| error.to_string())? {
+                    Some(bytes) => Some(String::from_utf8(bytes).map_err(|_| format!("{dashboard}: not UTF-8 text"))?),
+                    None => None,
+                };
+                // Its window 1440 x 540 (the digital clusters): the page goes on it. Any other: left as the game
+                // has it.
+                let patched = match text {
+                    Some(text) if digital_cluster(&text) => {
+                        let marked = patch_dashboard_script(&text, crate::cab_mark::TEXTURE)?;
+                        Some(patch_cluster_script(&marked, &cluster_texture())?)
+                    }
+                    _ => None,
+                };
+                if let Some(patched) = patched {
+                    files.push((ours.clone(), patched.into_bytes()));
+                    dashboards.push((ours.clone(), dashboard.clone()));
+                }
+            }
+            if dashboards.iter().any(|(path, from)| *path == ours && *from == dashboard) {
+                screens =
+                    replace_once(&screens, &format!("\"/{dashboard}\""), &format!("\"/{ours}\""), &screens_path)?;
+            }
+        }
         files.push((format!("{dir}/{}", own.own_screens), screens.into_bytes()));
         let names = game.list(dir).map_err(|error| error.to_string())?;
         for name in names.iter().filter(|name| name.contains(own.marker) && name.ends_with(".sii")) {
@@ -887,10 +923,11 @@ fn ythq_screen_files(workshop: Option<&Path>, kind: crate::game::Kind, game: &Ga
     made
 }
 
-/// The game's own interior screens files at the paths YTHQ Tablet's own has them at
-/// (`def/vehicle/<truck|bus>/<vehicle>/interior/computers*.sui`): its own name its scripts as every vehicle's factory
-/// screen's `gps_path`, so installed it shows its UI on the truck's own centre screen, whether or not one of its tablets
-/// is fitted (owner 2026-11-28: a MAN TGX 2020's and a Volvo 9700 DD's were YTHQ's). The mod's own of those paths, the
+/// The game's own interior files at the paths a mod's are at (`def/vehicle/<truck|bus>/<vehicle>/interior/*.sii`, its
+/// `computers*.sui`): a mod's interior definition names its own script as the interior's `gps_path` (YTHQ Tablet's every
+/// one of them, its DAF 2021's and XD's among them), so installed it shows its UI on the vehicle's own centre screen,
+/// whether or not one of its tablets is fitted (owner 2026-11-28: a MAN TGX 2020's and a Volvo 9700 DD's were YTHQ's;
+/// 2026-11-29: the DAF 2021's and XD's lost their screen altogether). The mod's own of those paths, the
 /// game's, leave the vehicle's screen the game's own (WestPlay's where it's a screen of WestPlay's, its tablet's own
 /// screen the tablet's picture alone). A vehicle the game hasn't (a mod's), or a file its own hasn't: nothing.
 fn ythq_stock_interiors(archives: &[Archive], game: &GameFiles) -> Vec<(String, Vec<u8>)> {
@@ -901,7 +938,14 @@ fn ythq_stock_interiors(archives: &[Archive], game: &GameFiles) -> Vec<(String, 
             for file in ythq_list(archives, &interior)
                 .0
                 .into_iter()
-                .filter(|file| file.starts_with("computers") && file.ends_with(".sui"))
+                .filter(|file| {
+                    // The screens files, and the interiors' own definitions: a mod's interior definition that names its
+                    // screen script as the interior's `gps_path` (YTHQ Tablet's do, its DAF 2021's and XD's among them)
+                    // takes the truck's centre screen whether or not a tablet is fitted; the game's own definition, its
+                    // own screen script, is what the mod carries over it (owner 2026-11-29: 「YTHQ 和达夫 NGD 冲突，
+                    // 达夫的两辆车没法显示中控车机」).
+                    (file.starts_with("computers") && file.ends_with(".sui")) || file.ends_with(".sii")
+                })
             {
                 let path = format!("{interior}{file}");
                 if made.iter().any(|(have, _)| *have == path) {
@@ -1361,6 +1405,18 @@ pub fn build(
                     built.patched.push(layout.id);
                 }
                 Err(_) => built.missing.push(layout.id),
+            }
+            continue;
+        }
+        // The cluster: its image goes in the trucks' dashboard scripts, which the cab's mark pass patches and
+        // carries (`cab_mark::marks`, `patch_cluster_script`); nothing draws this layout but those. It is the mod's
+        // only when one of them is a digital cluster's script.
+        if layout.id == westplay_shared::CLUSTER {
+            let drawn = cab_marks.scripts.iter().any(|(_, text)| String::from_utf8_lossy(text).contains("westplay.cluster"));
+            if drawn {
+                built.patched.push(layout.id);
+            } else {
+                built.missing.push(layout.id);
             }
             continue;
         }
@@ -1906,6 +1962,74 @@ pub fn patch_dashboard_script(text: &str, texture: &str) -> Result<String, Strin
 /// How much of a dashboard's window the cab's mark covers each way: 1/64 (at least a unit).
 const MARK_SHARE: f64 = 64.0;
 
+/// The cluster layout's texture name (`screen_cluster`), the image [`patch_cluster_script`] puts in a truck's
+/// dashboard script.
+pub(crate) fn cluster_texture() -> String {
+    texture_name(&screen_layouts()[westplay_shared::cluster_layout_index()])
+}
+
+/// The digital clusters' windows' shape, width over height: WestPlay's page is 1280 x 480 (2.667:1), and a window
+/// of that shape shows it as it was laid out, whatever its size.
+const DIGITAL_CLUSTER_RATIO: f64 = 8.0 / 3.0;
+/// How far off the page's shape a window may be and still show it whole (a ratio): 0.03, 0.8% of
+/// [`DIGITAL_CLUSTER_RATIO`] — the DAF 2021's and XD's 800 x 302 (2.649:1) are 0.018 off, squashed by less than a
+/// pixel over their height.
+const DIGITAL_CLUSTER_SHARE: f64 = 0.03;
+/// The smallest window WestPlay's page goes on: the DAF 2021's and XD's 800 x 302 (their mph scripts' 800 x 300).
+const DIGITAL_CLUSTER_SIZE: (f64, f64) = (800.0, 300.0);
+
+/// Whether the dashboard script draws its cluster in a window of the digital clusters' shape (2.667:1, [`DIGITAL_CLUSTER_RATIO`]):
+/// 1440 x 540, the MAN TGX 2020's, the Scania 2025's, the DAF XF Electric's, the Volvo FH 2021's and 2024's, the
+/// Renault T 2024's and eTech T's; 1280 x 480, the Iveco S-Way's, the page's own size; 800 x 302 (800 x 300, mph),
+/// the DAF 2021's and XD's. Those are the trucks WestPlay's page goes on the cluster of.
+pub fn digital_cluster(text: &str) -> bool {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text.split(newline).collect();
+    let blocks = blocks(&lines);
+    let roots: Vec<&Block> = blocks.iter().filter(|block| field(&lines, block, "my_parent") == Some("null")).collect();
+    let [window] = roots[..] else { return false };
+    let number = |name| field(&lines, window, name).and_then(|value| value.parse::<f64>().ok());
+    matches!(
+        (number("coords_r"), number("coords_t")),
+        (Some(width), Some(height))
+            if width >= DIGITAL_CLUSTER_SIZE.0
+                && height >= DIGITAL_CLUSTER_SIZE.1
+                && (width / height - DIGITAL_CLUSTER_RATIO).abs() <= DIGITAL_CLUSTER_SHARE
+    )
+}
+
+/// Adds the cluster's image (`texture`, [`cluster_texture`]) to a dashboard script: a child of its window and of
+/// each group directly in the window that covers all of it (as the cab's mark goes: the newer dashboards draw
+/// their displays in those groups, and a child of the window alone isn't drawn there), covering the whole of it,
+/// over every element the game's own script draws (`SCREEN_LAYER`). The image is transparent unless the app draws
+/// the cluster's page into its texture: the game's own cluster shows through as it is.
+pub fn patch_cluster_script(text: &str, texture: &str) -> Result<String, String> {
+    if text.contains("_nameless.westplay.cluster") {
+        return Err("has the cluster already".into());
+    }
+    // The page is laid out 1280 x 480 and the app squeezes it into the texture's 720 rows; a window of the page's
+    // shape ([`digital_cluster`]) shows it as it was laid out, at whatever scale its size makes: 1440 x 540
+    // stretches it 1.125 both ways (480 -> 720 -> 540, 1.5 x 0.75), 1280 x 480 shows it as it is (720 -> 480),
+    // 800 x 302 shrinks it 0.625 (x 0.629). The texture's rows past the frame's (its index's) hang below the
+    // window, clipped, as `patch_window_script` has the screens' extra rows.
+    let rows = f64::from(ScreenLayout::texture_height(westplay_shared::cluster_layout_index()));
+    let place = move |[left, right, top, bottom]: [f64; 4]| {
+        [left, right, top, top - (top - bottom) * rows / f64::from(SCREEN_HEIGHT)]
+    };
+    let mut patched = add_to_window(text, "_nameless.westplay.cluster", texture, SCREEN_LAYER, place)?;
+    for (index, group) in full_window_groups(text)?.into_iter().enumerate() {
+        patched = add_to(
+            &patched,
+            &group,
+            &format!("_nameless.westplay.cluster{}", index + 1),
+            texture,
+            SCREEN_LAYER,
+            place,
+        )?;
+    }
+    Ok(patched)
+}
+
 /// The groups directly in a UI script's window (its one block with no parent) that cover all of it, by name.
 fn full_window_groups(text: &str) -> Result<Vec<String>, String> {
     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -2123,6 +2247,33 @@ pub(crate) fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+
+    /// A dashboard script as a digital cluster's (`man_tgx_2020.sii`, shortened): a 1440 x 540 window, its
+    /// displays full-window groups.
+    const CLUSTER: &str = "SiiNunit\n{\nui::window : _nameless.wnd {\n window_handler: null\n my_children: 1\n my_children[0]: _nameless._.display0\n coords_l: 0\n coords_r: 1440\n coords_t: 540\n coords_b: 0\n layer: 0\n my_parent: null\n}\n\nui::group : _nameless._.display0 {\n coords_l: 0\n coords_r: 1440\n coords_t: 540\n coords_b: 0\n layer: 0\n my_parent: _nameless.wnd\n}\n}\n";
+
+    /// WestPlay's page over a digital cluster's whole window, in each size the game draws one: the texture's rows past
+    /// the frame's hang below it (the window's rows are the frame's 720, and the page 480 tall, as laid out).
+    #[test]
+    fn the_cluster_is_drawn_over_a_digital_clusters_whole_window() {
+        assert!(digital_cluster(CLUSTER), "1440 x 540");
+        // The Iveco S-Way's (the page's own size) and the DAF 2021's and XD's (800 x 302, their mph scripts' 800 x 300).
+        assert!(digital_cluster("ui::window : _nameless.wnd {\n coords_r: 1280\n coords_t: 480\n my_parent: null\n}"));
+        assert!(digital_cluster("ui::window : _nameless.wnd {\n coords_r: 800\n coords_t: 302\n my_parent: null\n}"));
+        assert!(digital_cluster("ui::window : _nameless.wnd {\n coords_r: 800\n coords_t: 300\n my_parent: null\n}"));
+        // The older displays: the screens' 800 x 800, and the 1152 x 864 ones.
+        assert!(!digital_cluster("ui::window : _nameless.wnd {\n coords_r: 800\n coords_t: 800\n my_parent: null\n}"));
+        assert!(!digital_cluster("ui::window : _nameless.wnd {\n coords_r: 1152\n coords_t: 864\n my_parent: null\n}"));
+        let marked = patch_dashboard_script(CLUSTER, crate::cab_mark::TEXTURE).expect("mark");
+        let patched = patch_cluster_script(&marked, "screen_cluster").expect("cluster");
+        assert!(patched.contains("<img src=/material/ui/westplay/screen_cluster.mat"), "{patched}");
+        // Over the window and each of its displays (the newer dashboards draw those, not the window's own).
+        assert!(patched.contains("_nameless.westplay.cluster"), "{patched}");
+        assert!(patched.contains("_nameless.westplay.cluster1"), "{patched}");
+        assert!(patched.contains("coords_b: -"), "{patched}");
+        assert_eq!(crate::game_mod::texture_name(&screen_layouts()[westplay_shared::cluster_layout_index()]), "screen_cluster");
+        assert_eq!(westplay_shared::page_height(westplay_shared::cluster_layout_index()), 480);
+    }
 
     /// The add-ons the mod carries: YTHQ's tablets in both games' trucks, the Fords' centre screens and the Ford
     /// Mustang '67 and Victoria '06 cars' YTHQ tablets in American Truck Simulator, and none of their own manifests

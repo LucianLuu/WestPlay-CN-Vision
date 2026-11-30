@@ -58,3 +58,10 @@ vnl-new           ui/dashboard/volvo_vnl2025_gps.sii
 westernstar-57x   ui/dashboard/westernstar_57x_gps.sii
 # The Coaches DLC's Volvo 9700 DD: its centre screen's script on the factory 1024 x 512 surface.
 volvo-9700-dd     ui/dashboard/volvo_9700_23_gps.sii
+
+# WestPlay's page on the truck's instrument cluster (the original's "仪表盘", B plan: the page whole on the
+# cluster's display, read-only). No GPS script draws it: crates/setup's mod patches the trucks'
+# `dashboard_path` scripts (the digital clusters' 1440 x 540 windows) to draw this layout's texture whole over
+# their window, and the plugin fills it from the frame's bottom half. The page is laid out at 1280 x 480
+# (2.667:1, those windows' shape).
+cluster

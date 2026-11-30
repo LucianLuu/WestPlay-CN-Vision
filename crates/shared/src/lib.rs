@@ -32,12 +32,27 @@ pub fn bridge_name() -> String {
     format!("Local\\WestPlay.Bridge.v{BRIDGE_VERSION}")
 }
 pub const BRIDGE_MAGIC: u32 = u32::from_le_bytes(*b"WPB7");
-pub const BRIDGE_VERSION: u32 = 30;
+/// Bumped with every change in the bridge's layout: 33 adds the cluster's own key (I) to the plugin's block, after
+/// the telemetry's parking lights (32). A plugin of an older layout left in a running game then reads nothing rather
+/// than another's blocks.
+pub const BRIDGE_VERSION: u32 = 33;
 
 /// Size of the app's frames, and the base size of the screen textures in the mod (`westplay_setup::game_mod`
 /// builds them from these).
 pub const SCREEN_WIDTH: u32 = 1280;
 pub const SCREEN_HEIGHT: u32 = 720;
+
+/// Height of the app's one frame texture: the cabin page's frame on its top [`SCREEN_HEIGHT`] rows, the
+/// instrument cluster page's on the [`SCREEN_HEIGHT`] below them (the cluster layout, [`CLUSTER`]).
+pub const FRAME_HEIGHT: u32 = SCREEN_HEIGHT * 2;
+
+/// The instrument cluster layout's id: WestPlay's page on the truck's own cluster display (`dashboard_path`
+/// scripts the mod patches the same way it patches the GPS screens'), laid out at [`CLUSTER_PAGE_HEIGHT`] and
+/// shown on the cluster script's whole window. Read-only: the cluster takes no clicks.
+pub const CLUSTER: &str = "cluster";
+/// The cluster page's layout height, its width [`SCREEN_WIDTH`]: the 1440 x 540 windows the game's digital
+/// clusters draw in (1280 x 480 is 2.667:1, as those are).
+pub const CLUSTER_PAGE_HEIGHT: u32 = 480;
 
 /// One kind of in-cabin screen: the GPS UI scripts the mod patches for it (none for WestPlay's tablet, whose
 /// model shows the texture itself). See `screen_layouts.txt`.
@@ -106,6 +121,9 @@ pub fn page_height(index: usize) -> u32 {
         // The MAN TGX 2020's panel: its display is the left 956 x 540 of the 1440-wide panel (the lion badge and
         // the front mirror's screen take the rest; crates/setup game_mod.rs `SHOWN_PARTS`), 1.770:1, so 1280 x 723.
         Some("man-tgx-2020") => 723,
+        // The game's digital clusters' windows (1440 x 540: the MAN TGX 2020's, the Scania 2025's, the DAF XF
+        // Electric's, the Volvo FH 2021's, the Renault T 2024's), 2.667:1 as this page is.
+        Some(CLUSTER) => CLUSTER_PAGE_HEIGHT,
         _ => SCREEN_HEIGHT,
     }
 }
@@ -331,10 +349,25 @@ pub fn layout_trucks(id: &str) -> &'static [&'static str] {
     SHARED_LAYOUT_TRUCKS.iter().find(|(layout, _)| *layout == id).map_or(&[], |(_, trucks)| *trucks)
 }
 
+/// Whether the layout at `index` (in [`screen_layouts`]) is the instrument cluster's ([`CLUSTER`]).
+pub fn cluster_layout(index: usize) -> bool {
+    screen_layouts().get(index).is_some_and(|layout| layout.id == CLUSTER)
+}
+
+/// The cluster layout's index in [`screen_layouts`] (it is always laid out: the mod builds its texture too).
+pub fn cluster_layout_index() -> usize {
+    screen_layouts().iter().position(|layout| layout.id == CLUSTER).expect("screen_layouts.txt: no cluster")
+}
+
 /// Whether WestPlay shows on the layout at `index` (in [`screen_layouts`]) in the truck `truck_id` (the SDK's
 /// id, with or without its `vehicle.` prefix): every other truck keeps the game's own screen.
 pub fn screen_supported(index: usize, truck_id: &str) -> bool {
     let Some(layout) = screen_layouts().get(index) else { return false };
+    // The cluster is the player's own display, not the truck's screen: WestPlay's in any truck whose cluster
+    // script draws it (the mod patches those scripts, and the cluster's texture is only drawn by them).
+    if layout.id == CLUSTER {
+        return true;
+    }
     let model = truck_id.strip_prefix("vehicle.").unwrap_or(truck_id);
     SHARED_LAYOUT_TRUCKS.iter().find(|(id, _)| *id == layout.id).is_none_or(|(_, trucks)| trucks.contains(&model))
 }
@@ -347,9 +380,9 @@ fn parse_screen_layouts(text: &'static str) -> Vec<ScreenLayout> {
             let mut fields = line.split_whitespace();
             let id = fields.next().unwrap_or_default();
             let gps_scripts: Vec<&'static str> = fields.collect();
-            // Only the tablet is drawn by no script: any other line without one is a mistake.
+            // Only the tablet and the cluster are drawn by no script: any other line without one is a mistake.
             assert!(
-                !gps_scripts.is_empty() || id == TABLET,
+                !gps_scripts.is_empty() || id == TABLET || id == CLUSTER,
                 "screen_layouts.txt: expected `id gps-script...`, got {line:?}"
             );
             // Read once, for the program's life.
@@ -417,6 +450,9 @@ pub struct PluginBlock {
     /// its presses are. A held key's press isn't counted: it's a hold.
     pub keybind_holds: [AtomicU32; KEYBIND_COUNT],
     pub coach_job: SeqLock<CoachJob>,
+    /// Each press of the cluster's own key (I) so far, while WestPlay draws the truck's cluster: the page flips
+    /// what its middle shows, the navigation map or the song Now Playing shows (owner 2026-11-29).
+    pub cluster_toggles: AtomicU32,
 }
 
 /// How long (ms) a volume key held is a hold, not a press (owner 2026-11-03: two seconds): Volume up's the next
@@ -548,6 +584,9 @@ pub struct HostBlock {
     /// truck's own screens then keep the game's own. 0, the truck's own screen shows WestPlay first, as it
     /// always did, and the tablet stays blank in a truck whose own screen shows it.
     pub tablet_first: AtomicU32,
+    /// 1 while WestPlay draws its page on the truck's instrument cluster (the app's settings): 0 leaves the
+    /// game's own cluster as it is (the cluster texture the mod adds stays transparent).
+    pub cluster_enabled: AtomicU32,
 }
 
 /// What WestPlay does from the game by a key of the player's choosing (the app's settings).
@@ -758,6 +797,8 @@ pub struct Telemetry {
     pub parking_brake: bool,
     pub low_beam: bool,
     pub high_beam: bool,
+    /// The side markers (示廓灯, the SDK's `truck.light.parking`).
+    pub parking_lights: bool,
     pub left_blinker: bool,
     pub right_blinker: bool,
     pub paused: bool,

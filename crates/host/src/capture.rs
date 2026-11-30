@@ -50,6 +50,11 @@ const POOL_FRAMES: i32 = 3;
 /// How soon the cursor's frame may go out again after the last, as it moves or changes between the page's frames
 /// (as often as a fast game takes frames, and its fades smoothly).
 const CURSOR_INTERVAL: Duration = Duration::from_millis(6);
+/// How long the page may go on drawing while Windows delivers nothing before the capture is built anew: content
+/// that changes is a frame Windows captures, so a page drawing frames it never sends is a visual it has stopped
+/// seeing (a player's screen froze on its last picture this way, 2026-11-28). A pipeline built anew that still
+/// sends nothing waits longer each time (`lib.rs`: 3 s, then 9, 30, a minute).
+pub const STALL: Duration = Duration::from_secs(3);
 
 pub struct Capture {
     pool: Direct3D11CaptureFramePool,
@@ -84,6 +89,8 @@ pub struct Capture {
     light: Cell<f32>,
     drawn_light: Cell<f32>,
     dim_failed: Cell<bool>,
+    /// Frames arrived, and when, as `stalled` last looked (`None`: the page wasn't drawing then).
+    stall: Cell<Option<(Instant, u64)>>,
 }
 
 impl Capture {
@@ -150,6 +157,7 @@ impl Capture {
             light: Cell::new(1.0),
             drawn_light: Cell::new(1.0),
             dim_failed: Cell::new(false),
+            stall: Cell::new(None),
         })
     }
 
@@ -178,6 +186,25 @@ impl Capture {
     /// Whether the shared texture can't be used any more (its lock abandoned): build the pipeline anew.
     pub fn broken(&self) -> bool {
         self.abandoned.load(Ordering::Relaxed)
+    }
+
+    /// Whether the page keeps drawing frames Windows has stopped delivering for `after`: the capture is built anew
+    /// (called each turn of the host's loop, told whether the page is drawing).
+    pub fn stalled(&self, page_draws: bool, now: Instant, after: Duration) -> bool {
+        if !page_draws || self.broken() {
+            self.stall.set(None);
+            return false;
+        }
+        let arrived = self.arrived.load(Ordering::Relaxed);
+        match self.stall.get() {
+            // Nothing new from Windows since it was last looked at: long enough is a visual it no longer sees.
+            Some((at, then)) if then == arrived => now.duration_since(at) >= after,
+            // A frame came, or the page stopped drawing: counted from here.
+            _ => {
+                self.stall.set(Some((now, arrived)));
+                false
+            }
+        }
     }
 
     /// Publishes the newest frame if it's waiting and due, with the `cursor` drawn over it where it is now (the

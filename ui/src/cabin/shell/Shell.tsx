@@ -15,6 +15,7 @@ import { Keyboard } from '../keyboard/Keyboard'
 import { InputMethod } from '../keyboard/InputMethod'
 import { useCabin, useLive } from '../state/store'
 import { Sidebar } from './Sidebar'
+import { startAdaptiveInk } from './adaptiveInk'
 import { startLiquidGlass } from './liquidGlass'
 import { useSidebarPeek } from './sidebarPeek'
 import { VolumeHud } from './VolumeHud'
@@ -45,6 +46,7 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
   const strip = stripId && OEM_STRIPS[stripId]
   const layout = useLive((state) => state.screenLayout)
   const insets = strip ? frameInsets(strip.insets, layout) : NO_INSETS
+
   const style = {
     '--oem-left': `${insets.left}px`,
     '--oem-bottom': `${insets.bottom}px`,
@@ -114,6 +116,13 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
     // Brought back, it goes again as soon as it's left, without the wait it has as YouTube opens.
     if (peek) useYouTube.setState({ holdSidebar: false })
   }, [peek])
+
+  // Glass cards over the wallpaper take the look their words read in there (shell/adaptiveInk.ts).
+  useEffect(() => {
+    const area = carplay.current
+    if (!area) return
+    return startAdaptiveInk(area)
+  }, [])
 
   // Where the host's cursor may be seen (shell/cursorArea.ts): under the black corners, the CarPlay area as it
   // rests (beside the truck's strip; not as it scales out to the truck and back), their radius as laid out (in

@@ -148,6 +148,10 @@ interface CabinState {
   /** How often WestPlay hands the game a new frame (Settings › Display & Performance), 60 Hz by default: the
    * host's own say, kept with WestPlay's settings, and what the cabin page draws its map at. */
   refreshRate: RefreshRate
+  /** WestPlay's page on the truck's instrument cluster (Settings › Display & Performance › Instrument Cluster):
+   * off until the player turns it on. The host fills the cluster's texture and draws the cluster page on it while
+   * it is on; off, the game's own cluster shows as it is. Kept with WestPlay's settings, the host sends it. */
+  cluster: boolean
   /** The next traffic light shown on the map (Settings › Maps, where the owner put it: it draws on the map, so
    * it belongs with it, 2026-11-02): on by default. Off, the host stops reading the game's memory altogether
    * (crates/host traffic_lights.rs). */
@@ -214,6 +218,11 @@ interface CabinState {
   /** The player's choice, in Settings › Display & Performance: applied, and kept with WestPlay's settings (the
    * host publishes WestPlay's frames at it from then on). */
   chooseRefreshRate(rate: RefreshRate): void
+  /** The host's own value: applied as it says it (the settings message). */
+  setCluster(on: boolean): void
+  /** The player's choice (Settings › Display & Performance › Instrument Cluster): applied, and kept with WestPlay's
+   * settings (the host draws WestPlay's page on the truck's cluster from then on). */
+  chooseCluster(on: boolean): void
   /** The next traffic light shown or not (Settings › Maps), the host told either way. */
   setTrafficLights(on: boolean): void
   /** The game's mirror on the dashboard or not (Settings › Display & Performance): applied here, kept with the
@@ -270,6 +279,7 @@ export const useCabin = create<CabinState>()(
       trafficLights: true,
       oemMode: 'auto',
       refreshRate: DEFAULT_REFRESH_RATE,
+      cluster: false,
       zoomWithSpeed: true,
       mirrorOn: true,
       mapBuildings: true,
@@ -340,6 +350,12 @@ export const useCabin = create<CabinState>()(
       chooseRefreshRate: (refreshRate) => {
         useCabin.getState().setRefreshRate(refreshRate)
         if (isInHost()) postToHost({ type: 'refreshRate', rate: refreshRate })
+      },
+      setCluster: (cluster) => set({ cluster }),
+      chooseCluster: (cluster) => {
+        set({ cluster })
+        // The host fills the cluster's texture and draws the cluster page on it while this is on (settings.rs).
+        if (isInHost()) postToHost({ type: 'cluster', on: cluster })
       },
       setTrafficLights: (trafficLights) => {
         set({ trafficLights })
@@ -762,6 +778,8 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         cabin.setOemMode(message.truckStrip === 'off' ? 'off' : 'auto')
         // Older hosts send no refresh rate: the standard one.
         cabin.setRefreshRate(isRefreshRate(message.refreshRate) ? message.refreshRate : DEFAULT_REFRESH_RATE)
+        // An older host sends none: the cluster is the game's own.
+        cabin.setCluster(message.cluster === true)
         if (message.wallpaper) useCabin.setState({ wallpaperId: message.wallpaper })
         // Chosen here before WestPlay kept it with its settings: kept now.
         else if (cabin.wallpaperId !== DEFAULT_WALLPAPER_ID) postToHost({ type: 'wallpaper', id: cabin.wallpaperId })
@@ -805,8 +823,19 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
       case 'menuGone':
         useLive.setState({ menuGone: message.gone })
         break
+      // A press of the player's keybind. The cluster's own key (I) comes with the plugin's count of its presses
+      // (`count`), which is written on as it is: a page that reloaded (a truck changed) must still show the count
+      // the plugin has, not start one of its own (owner 2026-11-29).
       case 'keybind':
-        useLive.setState((live) => ({ keybind: { action: message.action, count: (live.keybind?.count ?? 0) + 1 } }))
+        useLive.setState((live) => ({
+          keybind: {
+            action: message.action,
+            count:
+              message.action === 'clusterToggle' && typeof message.count === 'number'
+                ? message.count
+                : (live.keybind?.count ?? 0) + 1,
+          },
+        }))
         break
       case 'cab':
         // The truck's speakers, its driver's head and the camera, for the cabin page's own player: NetEase

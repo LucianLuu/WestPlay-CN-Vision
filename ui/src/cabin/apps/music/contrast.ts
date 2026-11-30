@@ -27,7 +27,7 @@ export function luminance(color: string): number | null {
   return channelsLuminance(channels[0], channels[1], channels[2])
 }
 
-function channelsLuminance(red: number, green: number, blue: number): number {
+export function channelsLuminance(red: number, green: number, blue: number): number {
   const [r, g, b] = [red, green, blue].map((c) => {
     const s = c / 255
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
@@ -105,7 +105,7 @@ function pixelsRead(src: string): Promise<void> {
 type Rgb = [number, number, number]
 
 /** A picture's average colour (as a heavy blur of it shows), `null` if its pixels can't be read. */
-async function averageOf(src: string): Promise<Rgb | null> {
+export async function averageOf(src: string): Promise<Rgb | null> {
   await pixelsRead(src)
   const data = pixels.get(src)
   if (!(data instanceof ImageData)) return null
@@ -162,6 +162,39 @@ export function useWordsOver(src: string | null, appearance: Look, backdrops: Re
     }
   }, [src])
   return src && colour ? wordsOver(colour, appearance, backdrops[appearance]) : appearance
+}
+
+/**
+ * The words to show over a card the cover itself paints (the Dashboard's Now Playing: the blurred cover at 0.55
+ * over the glass, so the cover is most of what's behind the words): its own colour decides, not the glass under
+ * it — a dark cover white words in either look, a light one dark words, and its look's own in between. Same
+ * hysteresis as a bar's (`goesLight`), so it never flickers at the edge. Its look's without a cover, or one
+ * whose pixels can't be read.
+ */
+export function useWordsOfCover(src: string | null, appearance: Look): Look {
+  const [light, setLight] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!src) {
+      setLight(null)
+      return
+    }
+    let current = true
+    void averageOf(src).then((read) => {
+      if (!current) return
+      if (!read) {
+        setLight(null)
+        return
+      }
+      const under = channelsLuminance(read[0], read[1], read[2])
+      setLight((was) => (was === null ? under > LIGHT : goesLight(under, was)))
+    })
+    return () => {
+      current = false
+    }
+  }, [src])
+  if (!src || light === null) return appearance
+  // Light behind (a bright cover): the light look's dark words; dark behind: the dark look's white ones.
+  return light ? 'light' : 'dark'
 }
 
 /** The luminance of a picture where `x, y` (the page's) falls on it, drawn to cover its box (`null` while its

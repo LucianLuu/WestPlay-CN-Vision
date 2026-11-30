@@ -49,6 +49,11 @@ WEB_SALT = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
 
 TIMEOUT = 20
 
+# The tracker's own `pid`/`page_id` for `/v5/url` (the Android build's, as `kugou_sdk` names them).
+TRACKER_PID = 2
+TRACKER_PAGE_ID = 151369488
+TRACKER_PPAGE_ID = "463467626,350369493,788954147"
+
 # The device this layer is, for the run: a GUID's MD5 (the client's own way of making a `mid`).
 _GUID = str(uuid.uuid4())
 _MID = str(int(hashlib.md5(_GUID.encode()).hexdigest(), 16))
@@ -459,12 +464,81 @@ def lyric(hash_: str, duration: int = 0, name: str = "", artist: str = "") -> di
     return {"lrc": text.lstrip("\ufeff"), "translation": ""}
 
 
-def audio(hash_: str, album_id: str = "") -> dict:
-    """Where a song's audio is (the open `kgcloudv2` key, which needs no account).
+def _acct_url(hash_: str, album_id: str = "") -> dict:
+    """The tracker's own play url for the signed-in account (`GET /v5/url`, `trackercdn` router).
 
-    `status` 2 is the service saying the file isn't free (`本次请求需要验证`, a paid or VIP one): the
-    page says so rather than playing silence.
+    The open `kgcloudv2` key has no account behind it, so a paid or VIP file answers `status` 2
+    (本次请求需要验证) whatever the account is. Its own token opens it instead: `key` mixes the hash,
+    the key salt, the appid, this client's mid and the userid, and the whole query is signed with
+    the Android salt. Without a signed-in account there is nothing to ask with, and `{}` says so.
     """
+    with _lock:
+        token = _account["token"]
+        userid = int(_account["userid"] or 0)
+    if not token or not userid:
+        return {}
+    hash_ = hash_.lower()
+    asked = {
+        "album_id": str(album_id or 0),
+        "album_audio_id": 0,
+        "appid": APPID,
+        "area_code": 1,
+        "behavior": "play",
+        "cdnBackup": 1,
+        "clienttime": int(time.time()),
+        "clientver": CLIENTVER,
+        "cmd": 26,
+        "dfid": "-",
+        "hash": hash_,
+        "IsFreePart": 0,
+        "key": md5(hash_ + SIGNKEY_SALT + str(APPID) + _MID + str(userid)),
+        "mid": _MID,
+        "module": "",
+        "page_id": TRACKER_PAGE_ID,
+        "pid": TRACKER_PID,
+        "pidversion": 3001,
+        "ppage_id": TRACKER_PPAGE_ID,
+        "quality": "128",
+        "ssa_flag": "is_fromtrack",
+        "token": token,
+        "userid": str(userid),
+        "uuid": "-",
+        "version": CLIENTVER,
+    }
+    asked["signature"] = _sign(asked)
+    request = urllib.request.Request(
+        "https://gateway.kugou.com/v5/url?" + urllib.parse.urlencode(asked),
+        headers={"User-Agent": WEB_UA, "x-router": "trackercdn.kugou.com"},
+    )
+    try:
+        answer = _open(request)
+    except KuGouError:
+        return {}
+    urls = answer.get("url") or answer.get("backupUrl") or []
+    if isinstance(urls, str):
+        urls = [urls]
+    if not urls:
+        return {}
+    return {
+        "url": urls[0],
+        "bitrate": int(answer.get("bitrate") or answer.get("bitRate") or 0),
+        "size": int(answer.get("fileSize") or answer.get("file_size") or 0),
+        "status": answer.get("status"),
+        "reason": "",
+    }
+
+
+def audio(hash_: str, album_id: str = "") -> dict:
+    """Where a song's audio is: the account's own url first, the open one after.
+
+    A signed-in account is asked through `/v5/url` (`_acct_url`), which is what opens a paid or VIP
+    file. Guests, and anything the account's route refuses, fall back to the open `kgcloudv2` key:
+    open the `kgcloudv2` key needs no account at all, and `status` 2 is the service saying the file
+    isn't free (`本次请求需要验证`, a paid or VIP one): the page says so rather than playing silence.
+    """
+    played = _acct_url(hash_, album_id)
+    if played.get("url"):
+        return played
     key = md5(f"{hash_.lower()}kgcloudv2")
     asked = {
         "key": key,

@@ -126,8 +126,8 @@ pub struct Status {
     /// from the save's fitted parts). `None` in a truck, with no game, or before the coach's parts are
     /// read: the companion's Coach speakers is greyed out then (owner 2026-11-13).
     pub coach_speakers: Option<u32>,
-    /// Whether the game runs as administrator: WestPlay can't read its route, guidance or weather then
-    /// ([`is_elevated`]), and the player is told to start it normally.
+    /// Whether Windows keeps WestPlay out of the game, told as the game running as administrator: its route,
+    /// guidance or weather can't be read then ([`reads_game`]), and the player is told to start it normally.
     pub game_elevated: bool,
     /// Whether the game's own WestPlay plugin is another build's: it can't be seen at all then (every build's
     /// bridge is a name of its own), and WestPlay puts its own in as soon as the game closes
@@ -360,7 +360,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     // where it must, writes one).
     std::thread::spawn(keep_plugins_up_to_date);
 
-    let stage = Stage::new(config.width, config.height)?;
+    let stage = Stage::new(westplay_shared::SCREEN_WIDTH, westplay_shared::FRAME_HEIGHT)?;
     // The GPU the cab is drawn on (graphics.rs): the player's choice, the game's if it's running, or Windows'
     // high-performance one. Every WebView of this run draws on it.
     let mut adapters = graphics::adapters();
@@ -373,12 +373,40 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let webview = OffscreenWebView::new(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
+    // WestPlay's page on the truck's instrument cluster (Settings › Display & Performance › Instrument Cluster):
+    // its own page on the frame's bottom half, in the cabin's own WebView2 profile, so the cabin page tells it
+    // what to draw through the page's own localStorage (`westplay-cluster`). Its page is the installed cabin
+    // folder's beside `cabin.html`: a dev host's URL or HTML has none.
+    let mut cluster_view: Option<OffscreenWebView> = None;
     match &config.content {
         Content::Url(url) => webview.navigate(url)?,
         Content::Html(html) => webview.navigate_to_string(html)?,
         Content::Folder { root, page } => {
             webview.map_folder("westplay.cabin", root)?;
             webview.navigate(&format!("https://westplay.cabin/{page}"))?;
+            match OffscreenWebView::in_environment(
+                &stage,
+                westplay_shared::SCREEN_WIDTH,
+                westplay_shared::CLUSTER_PAGE_HEIGHT,
+                webview.environment().clone(),
+            ) {
+                Ok(view) => {
+                    view.map_folder("westplay.cabin", root)?;
+                    // The player's maps too: the cluster's page draws the navigation map in its middle, and
+                    // MapLibre's worker fetches its tiles across origins, as the cabin page's does.
+                    let maps_dir = config.data_dir.join("maps");
+                    let _ = std::fs::create_dir_all(&maps_dir);
+                    view.map_folder_to_any_page("westplay.maps", &maps_dir)?;
+                    stage.add_cluster(&view)?;
+                    stage.set_cluster_place(westplay_shared::page_height(westplay_shared::cluster_layout_index()))?;
+                    view.navigate("https://westplay.cabin/cluster.html")?;
+                    stage.show_cluster(config.settings.get().screen.cluster)?;
+                    cluster_view = Some(view);
+                    startup::mark("host: cluster page requested");
+                }
+                // Without it, the cluster's texture stays transparent: the game's own cluster shows, as ever.
+                Err(error) => log!("cluster: its page couldn't start: {error}"),
+            }
         }
     }
     startup::mark("host: cabin page requested");
@@ -514,7 +542,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     // Whether the game runs (its process, the plugin's pid), as last told the page. As it closes (or crashes)
     // the web players close with it, so none plays on, unseen, with the game gone (2026-10-21).
     let mut game_running = false;
-    // Whether the game runs as administrator (`is_elevated`), looked at once for each game (its pid).
+    // Whether Windows keeps WestPlay out of the game (`reads_game`), looked at once for each game (its pid).
     let (mut elevated_pid, mut game_elevated) = (0, false);
     // When the game's own plugin was last looked at (`keep_plugins_up_to_date`): at once while no game is seen.
     let mut plugin_checked: Option<Instant> = None;
@@ -640,6 +668,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let mut keybind_presses =
         bridge.bridge().plugin.keybind_presses.each_ref().map(|count| count.load(Ordering::Acquire));
     let mut keybind_holds = bridge.bridge().plugin.keybind_holds.each_ref().map(|count| count.load(Ordering::Acquire));
+    // The cluster's own key's (I) presses the page was told of (`PluginBlock::cluster_toggles`).
+    let mut cluster_toggles = bridge.bridge().plugin.cluster_toggles.load(Ordering::Acquire);
     let mut last_frames = 0;
     // The startup stages still to log (`startup`), checked every turn until all are reached. The game's
     // screen frame counter as found: a session before this one may have left it counting.
@@ -648,6 +678,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
 
     let mut browser_gone = false;
     let mut gpu_changed = false;
+    // How many pipelines a stalled page had built anew (each waits longer: see `capture::STALL`).
+    let mut stall_rebuilds: u32 = 0;
     let mut game_liveness = Liveness::default();
     while !stop.load(Ordering::Relaxed) {
         pump_messages();
@@ -1074,12 +1106,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             let pid = bridge.bridge().plugin.pid.load(Ordering::Relaxed);
             if pid != elevated_pid {
                 elevated_pid = pid;
-                // Only where it keeps WestPlay out: with UAC off every process is elevated, WestPlay too, and
-                // they read each other freely — the player has nothing to start otherwise (2026-10-28, ours;
-                // upstream's says elevated whenever the game is).
-                game_elevated = is_elevated(pid) && !is_elevated(std::process::id());
+                // Only where Windows keeps WestPlay out of the game, looked at by the read and not by the token
+                // (`reads_game`; upstream 3.0 fixes it the same way): the one case the player is told about, and
+                // the one the game's route, guidance and weather are out in.
+                game_elevated = pid != 0 && !reads_game(pid);
                 if game_elevated {
-                    log!("the game runs as administrator: WestPlay can't read its route, guidance or weather");
+                    log!("the game's memory is kept from WestPlay (run as administrator): its route, guidance or weather are out");
                 }
             }
             let under_truckersmp = if !running {
@@ -1112,9 +1144,27 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 gpu_changed = true;
                 break;
             }
+            // The page keeps drawing, Windows' capture sends nothing: the visual stopped reaching it (a player's
+            // screen froze on its last picture, 2026-11-28). Built anew, as an abandoned lock's pipeline is; one
+            // built anew that still sends nothing waits longer each time, rather than rebuilding every few seconds.
+            let turn = Instant::now();
+            let continue_after = capture::STALL
+                * match stall_rebuilds {
+                    0 => 1,
+                    1 => 3,
+                    2 => 10,
+                    _ => 20,
+                };
+            let stalled = pipeline
+                .as_ref()
+                .is_some_and(|p| p.capture.stalled(meter.page_draws(turn), turn, continue_after));
+            if stalled {
+                stall_rebuilds = stall_rebuilds.saturating_add(1);
+                log!("the page keeps drawing, but Windows' capture sent no frame: capturing anew");
+            }
             let needs_rebuild = match &pipeline {
                 None => true,
-                Some(p) => p.capture.broken() || wanted.is_some_and(|luid| !same_luid(luid, p.gpu.luid)),
+                Some(p) => p.capture.broken() || stalled || wanted.is_some_and(|luid| !same_luid(luid, p.gpu.luid)),
             };
             if needs_rebuild {
                 host.frame_generation.store(0, Ordering::Release);
@@ -1129,8 +1179,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         } else {
                             "host: capturing (game not seen yet)"
                         });
-                        host.frame_width.store(config.width, Ordering::Relaxed);
-                        host.frame_height.store(config.height, Ordering::Relaxed);
+                        host.frame_width.store(westplay_shared::SCREEN_WIDTH, Ordering::Relaxed);
+                        host.frame_height.store(westplay_shared::FRAME_HEIGHT, Ordering::Relaxed);
                         host.frame_generation.store(generation, Ordering::Release);
                         status.adapter = Some(built.gpu.adapter_name.clone());
                         status.error = None;
@@ -1268,6 +1318,11 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             // Which of the two screens WestPlay fills (Truck Screen › Display priority): the plugin keeps the
             // other one as the game's own.
             host.tablet_first.store(u32::from(config.settings.get().screen.tablet_first), Ordering::Release);
+            // WestPlay's page on the instrument cluster: the plugin fills the cluster's texture while it's on, and
+            // the frame's bottom half is drawn (nothing drawn there leaves it transparent over the game's own).
+            let cluster = config.settings.get().screen.cluster;
+            host.cluster_enabled.store(u32::from(cluster), Ordering::Release);
+            let _ = stage.show_cluster(cluster && cluster_view.is_some());
             // The screen's refresh rate (Settings › Appearance): what the capture publishes at from here on.
             let rate = config.settings.get().screen.refresh_rate;
             if let Some(pipeline) = &pipeline {
@@ -1371,6 +1426,16 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         let _ = webview.post_json(&keybind_message(keybind, held));
                     }
                 }
+            }
+        }
+        // The cluster's own key (I) pressed while WestPlay draws the truck's cluster: its page flips its middle, the
+        // map or the song Now Playing shows.
+        let toggles = bridge.bridge().plugin.cluster_toggles.load(Ordering::Acquire);
+        let new = toggles.wrapping_sub(cluster_toggles);
+        cluster_toggles = toggles;
+        if new <= MOST_KEYBIND_PRESSES {
+            for _ in 0..new {
+                let _ = webview.post_json(&cluster_toggle_message(toggles));
             }
         }
 
@@ -1561,6 +1626,14 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         settings.screen.refresh_rate = rate;
                         // 3.0 的「卡车屏幕」页读的是 `graphics.frameRate`：两个字段并且写着，免得对不上。
                         settings.graphics.frame_rate = rate.into();
+                        config.settings.set(settings.clone());
+                        (config.on_settings)(&settings);
+                    }
+                }
+                Some(PageMessage::Cluster { on }) => {
+                    let mut settings = config.settings.get();
+                    if settings.screen.cluster != on {
+                        settings.screen.cluster = on;
                         config.settings.set(settings.clone());
                         (config.on_settings)(&settings);
                     }
@@ -2914,6 +2987,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
 
     host.frame_generation.store(0, Ordering::Release);
     host.screen_enabled.store(0, Ordering::Release);
+    host.cluster_enabled.store(0, Ordering::Release);
     host.pid.store(0, Ordering::Release);
     drop(pipeline);
     if browser_gone {
@@ -3232,38 +3306,27 @@ fn is_shown(game: u32) -> bool {
     looking.shown
 }
 
-/// Whether the process `game` (its pid) runs as administrator (elevated), as Task Manager's "Elevated" says: then
-/// Windows keeps WestPlay out of it, and the game's route, guidance and weather can't be read. WestPlay doesn't
-/// work with a game run that way (owner 2026-10-28: nothing that reaches into an elevated game); the player is
-/// told. A token WestPlay isn't let read counts as elevated: it's kept out all the same.
-fn is_elevated(game: u32) -> bool {
-    use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, HANDLE};
-    use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
-    use windows::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+/// Whether WestPlay can read the game (its pid): the rights its route, guidance and weather readers open it with
+/// (`PROCESS_QUERY_INFORMATION | PROCESS_VM_READ`, route.rs). A game Windows keeps those from — one run as
+/// administrator while WestPlay isn't — is the only case the player is told about: where the read is let through,
+/// the game is read whatever its token says, and WestPlay doesn't work with a game Windows keeps it out of (owner
+/// 2026-10-28). Told by the read, not by the token, as upstream 3.0 does: with UAC off every process is elevated,
+/// WestPlay too, and they read each other freely, so nothing is said.
+fn reads_game(game: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
     if game == 0 {
         return false;
     }
-    // SAFETY: handles opened here and closed once; `elevation` and `length` are locals the call writes, its size
-    // given.
+    // SAFETY: a handle opened here and closed once, nothing read through it.
     unsafe {
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, game) else { return false };
-        let mut token = HANDLE::default();
-        let opened = OpenProcessToken(process, TOKEN_QUERY, &mut token);
-        let _ = CloseHandle(process);
-        if let Err(error) = opened {
-            return error.code() == E_ACCESSDENIED;
+        match OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, game) {
+            Ok(process) => {
+                let _ = CloseHandle(process);
+                true
+            }
+            Err(_) => false,
         }
-        let mut elevation = TOKEN_ELEVATION::default();
-        let mut length = 0;
-        let read = GetTokenInformation(
-            token,
-            TokenElevation,
-            Some((&raw mut elevation).cast()),
-            size_of::<TOKEN_ELEVATION>() as u32,
-            &mut length,
-        );
-        let _ = CloseHandle(token);
-        read.is_ok() && elevation.TokenIsElevated != 0
     }
 }
 
@@ -3390,6 +3453,15 @@ fn keybind_message(keybind: Keybind, held: bool) -> String {
         (Keybind::BrightnessUp, _) => "brightnessUp",
     };
     serde_json::json!({ "type": "keybind", "action": action }).to_string()
+}
+
+/// `{"type":"keybind","action":"clusterToggle","count":n}`: the cluster's own key (I) pressed in the game while
+/// WestPlay draws the truck's cluster — the page flips what its middle shows, the navigation map or the song Now
+/// Playing shows (owner 2026-11-29). `n` is the plugin's own count of presses so far: the page can tell a press it
+/// hasn't seen from one it has, even across the cabin page reloading (a truck changed) and the plugin's count
+/// starting over.
+fn cluster_toggle_message(count: u32) -> String {
+    serde_json::json!({ "type": "keybind", "action": "clusterToggle", "count": count }).to_string()
 }
 
 /// `{"type":"gameShown","shown":…}`: whether the game's window shows (`is_shown`).
@@ -3630,7 +3702,13 @@ fn build_pipeline(
     generation: u32,
 ) -> Result<Pipeline, Error> {
     let gpu = Gpu::new(luid)?;
-    let shared = Arc::new(SharedFrame::new(&gpu, config.width, config.height, generation)?);
+    // The frame is the cabin page's rows and the cluster page's: the stage is two pages tall.
+    let shared = Arc::new(SharedFrame::new(
+        &gpu,
+        westplay_shared::SCREEN_WIDTH,
+        westplay_shared::FRAME_HEIGHT,
+        generation,
+    )?);
     let capture = Capture::start(&gpu, &stage.visual()?, shared, bridge.clone())?;
     Ok(Pipeline { gpu, capture })
 }
@@ -3686,6 +3764,7 @@ fn settings_message(settings: &settings::Settings) -> String {
     serde_json::json!({
         "type": "settings",
         "truckStrip": settings.screen.truck_strip,
+        "cluster": settings.screen.cluster,
         "refreshRate": settings.screen.refresh_rate,
         "wallpaper": settings.look.wallpaper,
         "iconSet": settings.look.icon_set,
@@ -3772,6 +3851,10 @@ enum PageMessage {
     /// Performance): 60 Hz, 30 Hz to lighten the load, or the display's own rate, where every frame the page
     /// draws reaches the game (`settings::RefreshRate`).
     RefreshRate { rate: settings::RefreshRate },
+    /// Whether WestPlay draws its page on the truck's instrument cluster, chosen in the cab's Settings (Display &
+    /// Performance › Instrument Cluster): the plugin fills the cluster's texture and the frame's bottom half is
+    /// drawn while it is (`settings::ScreenSettings::cluster`).
+    Cluster { on: bool },
     /// Whether the next traffic light is read and shown (Settings › Maps): off, the host stops reading the
     /// game's memory and the worker closes its handle.
     TrafficLights { on: bool },
@@ -4047,20 +4130,21 @@ mod tests {
     }
 
     #[test]
-    fn a_game_run_normally_isnt_elevated() {
+    fn a_game_westplay_reads_isnt_one_to_start_again() {
         use windows::Win32::System::Threading::GetCurrentProcessId;
-        assert!(!super::is_elevated(0));
-        // This test, run as the player runs WestPlay (not as administrator): not elevated.
+        assert!(!super::reads_game(0));
+        // This test, run as the player runs WestPlay (not as administrator): its own process is read, its game
+        // would be too.
         // SAFETY: a plain query.
         let this = unsafe { GetCurrentProcessId() };
-        assert!(!super::is_elevated(this));
+        assert!(super::reads_game(this));
     }
 
-    /// Every process on this PC, elevated or not, for a look by eye (`--ignored --nocapture`): the system's own
-    /// services elevated, the player's own programs not.
+    /// Every process on this PC, read or kept from WestPlay, for a look by eye (`--ignored --nocapture`): the
+    /// system's own services kept from it, the player's own programs read.
     #[test]
     #[ignore]
-    fn lists_which_processes_are_elevated() {
+    fn lists_which_processes_westplay_reads() {
         use windows::Win32::System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
         };
@@ -4072,7 +4156,7 @@ mod tests {
             while more {
                 let length = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
                 let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
-                println!("{:>6} {:<5} {name}", entry.th32ProcessID, super::is_elevated(entry.th32ProcessID));
+                println!("{:>6} {:<6} {name}", entry.th32ProcessID, super::reads_game(entry.th32ProcessID));
                 more = Process32NextW(snapshot, &mut entry).is_ok();
             }
         }

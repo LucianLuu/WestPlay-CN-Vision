@@ -332,6 +332,8 @@ pub struct Stage {
     /// What's on the frame (the cabin page, the players), laid out at the page's size and squeezed into the
     /// frame where the page is taller ([`Stage::set_page_height`]).
     page: ContainerVisual,
+    /// The cluster page's visual, on the frame's rows below the cabin page's ([`Stage::set_cluster_place`]).
+    cluster: ContainerVisual,
     page_size: PageSize,
 }
 
@@ -355,11 +357,19 @@ impl Stage {
         let page = compositor.CreateContainerVisual()?;
         page.SetSize(Vector2 { X: width as f32, Y: height as f32 })?;
         root.Children()?.InsertAtTop(&page)?;
+        // The cluster page's, on the frame's rows below the cabin page's (a stage two pages tall: the cabin's
+        // [`westplay_shared::SCREEN_HEIGHT`] rows over the cluster's).
+        let cluster = compositor.CreateContainerVisual()?;
+        cluster.SetSize(Vector2 { X: width as f32, Y: westplay_shared::SCREEN_HEIGHT as f32 })?;
+        cluster.SetOffset(windows_numerics::Vector3 { X: 0.0, Y: westplay_shared::SCREEN_HEIGHT as f32, Z: 0.0 })?;
+        cluster.SetIsVisible(false)?;
+        root.Children()?.InsertAtTop(&cluster)?;
         Ok(Self {
             _dispatcher: dispatcher,
             compositor,
             root,
             page,
+            cluster,
             page_size: Rc::new(Cell::new((width, height))),
         })
     }
@@ -378,6 +388,35 @@ impl Stage {
     /// Takes a WebView's visual off the frame (before it's dropped).
     pub fn remove(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
         self.page.Children()?.Remove(&view.root)
+    }
+
+    /// Puts the cluster page's WebView on the frame's bottom half (the cluster layout's page).
+    pub fn add_cluster(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
+        self.cluster.Children()?.InsertAtTop(&view.root)
+    }
+
+    /// Takes the cluster page's WebView off the frame (before it's dropped).
+    pub fn remove_cluster(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
+        self.cluster.Children()?.Remove(&view.root)
+    }
+
+    /// Lays the cluster page out on the frame's bottom [`westplay_shared::SCREEN_HEIGHT`] rows, `page_height` tall
+    /// (`westplay_shared::page_height` of the cluster layout: 480), squeezed into them as the game squeezes a
+    /// screen's page into its own rows. Shown or not (the app's setting): [`Stage::show_cluster`].
+    pub fn set_cluster_place(&self, page_height: u32) -> windows::core::Result<()> {
+        let height = page_height.max(1);
+        self.cluster.SetSize(Vector2 { X: self.page_size.get().0 as f32, Y: height as f32 })?;
+        self.cluster
+            .SetScale(windows_numerics::Vector3 { X: 1.0, Y: westplay_shared::SCREEN_HEIGHT as f32 / height as f32, Z: 1.0 })?;
+        self.cluster
+            .SetOffset(windows_numerics::Vector3 { X: 0.0, Y: westplay_shared::SCREEN_HEIGHT as f32, Z: 0.0 })?;
+        Ok(())
+    }
+
+    /// Shows the cluster page on the frame, or leaves the frame's bottom half empty (transparent: the game's own
+    /// cluster shows through the mod's transparent texture).
+    pub fn show_cluster(&self, shown: bool) -> windows::core::Result<()> {
+        self.cluster.SetIsVisible(shown)
     }
 
     /// The page's size as it changes, for what keeps within it.
@@ -1283,14 +1322,19 @@ fn create_environment(user_data: &Path, autoplay: bool) -> Result<ICoreWebView2E
     }
     // 2026-11-27：B 站的视频有声音、没有画面（番剧、普通视频都一样）。页面的字都在，只有视频那块黑：
     // 视频被 Chromium 提升成独立的视频叠加层，由 DWM 单独合成，Windows.Graphics.Capture 抓的这个视觉
-    // （capture.rs `CreateFromVisual`）里没有那一层。让 B 站这一页整页在软件合成里画（视频也在 CPU 上
-    // 解码），所有层都落在 WebView2 自己的表面上，抓得到（owner 2026-11-27: 番剧没画面 / 所有视频没画面）。
+    // （capture.rs `CreateFromVisual`）里没有那一层。让 B 站的视频在 CPU 上解码，它的帧就落在这一页自己的
+    // 表面里，抓得到（owner 2026-11-27: 番剧没画面 / 所有视频没画面）。
+    //
+    // 只停视频解码，不停整页的 GPU 合成：2026-11-28 一位玩家的车机屏幕冻在最后一帧，日志里页面自己每秒画
+    // 165 帧、抓到的却是 0 帧（`0 frames a second sent (0 captured, 0 waited for the game)`，连着 8 分钟），
+    // 而不抓帧的那一刻正是 `[bilibili] page loaded`。整页软件合成会把这块窗口从 GPU 的合成里拉出来，
+    // Windows 的抓取于是拿不到新帧：视频这一页和车机页在同一块合成面里，两边一起停。
     if user_data
         .file_name()
         .and_then(|it| it.to_str())
         .is_some_and(|name| name.contains("bilibili"))
     {
-        arguments.push_str(" --disable-gpu-compositing --disable-accelerated-video-decode");
+        arguments.push_str(" --disable-accelerated-video-decode");
     }
     // SAFETY: the options object is ours and alive; the arguments are a plain string.
     unsafe {

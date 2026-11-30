@@ -985,6 +985,8 @@ function DisplayPage() {
   const text = useText()
   const refreshRate = useCabin((state) => state.refreshRate)
   const chooseRefreshRate = useCabin((state) => state.chooseRefreshRate)
+  const cluster = useCabin((state) => state.cluster)
+  const chooseCluster = useCabin((state) => state.chooseCluster)
   return (
     <Page title={text.settings.displayPerformance}>
       <Group footer={text.settings.refreshRateFooter}>
@@ -1004,6 +1006,11 @@ function DisplayPage() {
             ))}
           </div>
         </div>
+      </Group>
+      {/* WestPlay's page on the truck's own instrument cluster (the original's 仪表盘): read-only, the game's own
+          cluster back as it is when it's off. */}
+      <Group footer={text.settings.instrumentClusterFooter}>
+        <SwitchRow label={text.settings.instrumentCluster} on={cluster} onToggle={chooseCluster} />
       </Group>
     </Page>
   )

@@ -1669,7 +1669,15 @@
   /** How loud the cab's speakers play now in each ear (none: nothing was taken into it). */
   const cabIsQuiet = () => {
     const levels = sound?.level?.()
-    if (levels === undefined || levels === null) return true
+    // Levels that can't be read at all are a graph that wasn't made (`cab_sound.js` says them from the moment it
+    // runs), not a song playing nothing: nothing heard of it, so nothing to judge (owner 2026-11-28: the cab's
+    // sound went away for the songs after such a song, as this read as a failure and gave the cab up).
+    if (levels === undefined || levels === null) return false
+    // Muted, or turned down to nothing, the cab is silent whatever plays inside it: the player's own doing, and
+    // giving the cab up for it takes its sound away from every song after (`owner 2026-11-28`: fading out to the
+    // menu, or a song changed at volume 0).
+    const element = player.audio
+    if (element && (element.muted || element.volume === 0)) return false
     return Array.isArray(levels) ? levels.every((value) => !value) : false
   }
 

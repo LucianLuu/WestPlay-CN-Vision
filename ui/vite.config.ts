@@ -124,6 +124,9 @@ export default defineConfig({
       input: {
         companion: resolve(import.meta.dirname, 'index.html'),
         cabin: resolve(import.meta.dirname, 'cabin.html'),
+        // The instrument cluster's page (the host's second WebView, on the frame's bottom half): read-only, told
+        // what to draw by the cabin page through `localStorage` (`westplay-cluster`).
+        cluster: resolve(import.meta.dirname, 'cluster.html'),
       },
     },
   },

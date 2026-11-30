@@ -15,6 +15,7 @@ mod keyboard;
 mod log;
 mod mod_mount;
 mod navigation;
+mod route;
 mod screens;
 mod scs;
 mod telemetry;
@@ -104,6 +105,11 @@ unsafe fn init(version: u32, params: *const TelemetryInitParamsV100) -> i32 {
             }
         };
 
+        // The game's navigation sampled inside the game itself (its own reader of the navigator), published for the
+        // app's route: the maps' line and the cluster's turn come from it. Started only once the game's image is
+        // known, and stopped before the DLL can be unloaded.
+        route::start();
+
         if let Some(game_log) = params.common.log
             && let Ok(message) = CString::new(format!("[westplay] {status}; log: {}", log::log_dir().display()))
         {
@@ -130,6 +136,7 @@ unsafe fn shutdown() {
     // SAFETY: on the game's main thread, after a successful init; a detour still running on the render
     // thread is given time to return below, before the plugin can be unloaded.
     unsafe {
+        route::stop();
         hooks::remove_all();
         d3d::on_unload();
     }

@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use westplay_shared::{KEYBIND_COUNT, KEYBIND_HOLD_MS, Keybind, keybind_of};
+use westplay_shared::{KEYBIND_COUNT, KEYBIND_HOLD_MS, Keybind, TRUCK_SUPPORTED, keybind_of};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RCONTROL, VK_RMENU,
     VK_RSHIFT, VK_SHIFT, VK_XBUTTON2,
@@ -27,6 +27,16 @@ use crate::{bridge, input, log, typing};
 
 /// Whether each binding's key was down at the last frame.
 static WAS_DOWN: [AtomicBool; KEYBIND_COUNT] = [const { AtomicBool::new(false) }; KEYBIND_COUNT];
+/// The cluster's own key (an I, [`CLUSTER_KEY`]): whether it was down at the last frame.
+static CLUSTER_WAS_DOWN: AtomicBool = AtomicBool::new(false);
+
+/// The cluster's own key: an I, while WestPlay draws the truck's cluster (`HostBlock::cluster_enabled`, its truck
+/// supported), flips what the page's middle shows — the navigation map or the song Now Playing shows (the app's own
+/// page does the flip, [`westplay_shared::PluginBlock::cluster_toggles`]; owner 2026-11-29: 「数字仪表加一个打开时按 I
+/// 可以在导航显示区域切换显示导航和正在播放」). The whole press is the app's, not the game's, from its going down to
+/// its release (as a keybind's press is, [`PRESSED_FOR_WESTPLAY`]); an I when the cluster doesn't show stays the
+/// game's.
+const CLUSTER_KEY: u32 = 0x49;
 /// Each holdable binding's key, since it went down ([`Keybind::holds`]).
 static HELD: Mutex<[Held; KEYBIND_COUNT]> = Mutex::new([Held::UP; KEYBIND_COUNT]);
 
@@ -72,6 +82,23 @@ pub fn on_frame() {
             bridge.plugin.keybind_presses[i].fetch_add(1, Ordering::AcqRel);
             log!("keybind {keybind:?} pressed");
         }
+    }
+    // The cluster's own key (I): counted for the app while WestPlay draws the truck's cluster, and kept from the
+    // game's whole press to its release (the game may bind an I of its own; it gets it whenever the cluster doesn't
+    // show). Typing into WestPlay types the I instead (`keyboard`).
+    // SAFETY: a plain query, no pointers.
+    let pressed = unsafe { GetAsyncKeyState(CLUSTER_KEY as i32) } as u16 & 0x8000 != 0;
+    let cluster_shows = bridge.host.cluster_enabled.load(Ordering::Acquire) == 1
+        && bridge.plugin.truck_supported.load(Ordering::Acquire) == TRUCK_SUPPORTED
+        && bridge::screen_on()
+        && !typing::typing();
+    if input::newly_down(&CLUSTER_WAS_DOWN, pressed) && cluster_shows {
+        bridge.plugin.cluster_toggles.fetch_add(1, Ordering::AcqRel);
+        PRESSED_FOR_WESTPLAY[CLUSTER_KEY as usize].store(true, Ordering::Release);
+        log!("cluster key pressed");
+    }
+    if !pressed {
+        PRESSED_FOR_WESTPLAY[CLUSTER_KEY as usize].store(false, Ordering::Release);
     }
 }
 

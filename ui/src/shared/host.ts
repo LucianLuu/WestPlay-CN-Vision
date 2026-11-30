@@ -40,6 +40,8 @@ export interface Telemetry {
   parkingBrake: boolean
   lowBeam: boolean
   highBeam: boolean
+  /** The side markers (示廓灯): the SDK's `truck.light.parking`. */
+  parkingLights?: boolean
   leftBlinker: boolean
   rightBlinker: boolean
   paused: boolean
@@ -125,9 +127,17 @@ export interface JobInfo {
 }
 
 /** What a keybind does: the music's volume a step up or down, or it paused or played on; or, a volume key held
- * (two seconds: owner 2026-11-03), the next song or the one before (or the song's start, past its first seconds). */
+ * (two seconds: owner 2026-11-03), the next song or the one before (or the song's start, past its first seconds);
+ * `clusterToggle` the cluster's own key (I) flipping what its middle shows, the map or the song Now Playing. */
 export type KeybindAction =
-  'volumeUp' | 'volumeDown' | 'playPause' | 'nextTrack' | 'previousTrack' | 'brightnessDown' | 'brightnessUp'
+  | 'volumeUp'
+  | 'volumeDown'
+  | 'playPause'
+  | 'nextTrack'
+  | 'previousTrack'
+  | 'brightnessDown'
+  | 'brightnessUp'
+  | 'clusterToggle'
 
 export type HostMessage =
   | { type: 'telemetry'; data: Telemetry }
@@ -163,6 +173,10 @@ export type HostMessage =
        * Performance (`westplay_host::settings::ScreenSettings::performance_mode`). An older host sends none,
        * meaning off. */
       performanceMode?: boolean
+      /** Whether WestPlay draws its page on the truck's instrument cluster (Settings › Display & Performance ›
+       * Instrument Cluster: `westplay_host::settings::ScreenSettings::cluster`). An older host sends none,
+       * meaning the game's own cluster. */
+      cluster?: boolean
       /** The truck's own speakers, placed in its cab (Settings › Sound), or not: its sound plays as it is. */
       spatial?: boolean
     }
@@ -257,8 +271,9 @@ export type HostMessage =
   | { type: 'routeStops'; id: number | null; stops: number[] }
   /** The game's menu gone while it's still paused: its still picture before the truck moves on. */
   | { type: 'menuGone'; gone: boolean }
-  /** A keybind of the player's (the companion's Controls), pressed in the game. */
-  | { type: 'keybind'; action: KeybindAction }
+  /** A keybind of the player's (the companion's Controls), pressed in the game. `count`, on the cluster's own
+   * key, is the plugin's count of its presses so far. */
+  | { type: 'keybind'; action: KeybindAction; count?: number }
   /** The truck's speakers and the cab around them, for the cabin page's own player to place its sound the
    * same way the music pages do (`cab_sound.js`). NetEase Cloud Music's app draws itself here, so it gets
    * this message here rather than in a page of its own. */
@@ -490,6 +505,8 @@ eteaseAnswer with the same id. */
   | { type: 'neteaseSignOut' }  /** What the Safari app asks of its pages (`westplay_host::safari::Command`). */
   | { type: 'safari'; command: SafariCommand }
   | { type: 'refreshRate'; rate: '60' | '30' | 'display' }
+  /** WestPlay's page on the truck's instrument cluster, turned on or off in Settings › Display & Performance. */
+  | { type: 'cluster'; on: boolean }
   | { type: 'trafficLights'; on: boolean }
   | { type: 'performanceMode'; on: boolean }
   | { type: 'spatial'; on: boolean }

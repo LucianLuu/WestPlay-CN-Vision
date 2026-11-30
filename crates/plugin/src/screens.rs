@@ -449,6 +449,49 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
             log!("screens: on device {:#x}", state.device);
         }
         let screen = &mut state.screens[index];
+        // The cluster's own: WestPlay's page on it, from the frame's bottom half, while the app's setting has it
+        // on; the game's own cluster stays as it is while the texture is left transparent. Not a screen of the
+        // truck's: nothing is published of it (the app draws its page whether it is the one the game shows).
+        if westplay_shared::cluster_layout(layout) {
+            let enabled = bridge::get()
+                .is_some_and(|b| bridge::host_alive() && b.host.cluster_enabled.load(Ordering::Acquire) == 1);
+            let latest = if enabled { state.frames.update(&device, context) } else { None };
+            match latest {
+                Some((latest, version)) => {
+                    if screen.version != version {
+                        copy_frame(context, &screen.texture, height, &latest, SCREEN_HEIGHT);
+                        screen.version = version;
+                    }
+                }
+                None => {
+                    if screen.version != TRANSPARENT {
+                        if state.transparent.is_none() {
+                            state.transparent = create_transparent(&device);
+                        }
+                        if let Some(transparent) = &state.transparent {
+                            let all = D3D11_BOX {
+                                left: 0,
+                                top: 0,
+                                front: 0,
+                                right: SCREEN_WIDTH,
+                                bottom: screen.height,
+                                back: 1,
+                            };
+                            context.CopySubresourceRegion(&screen.texture, 0, 0, 0, 0, transparent, 0, Some(&all));
+                            screen.version = TRANSPARENT;
+                        }
+                    }
+                }
+            }
+            // The truck's own: the cluster's script is the mod's (its page, or with the setting off its
+            // transparent image), so this truck is WestPlay's — said for the app, whose companion called one not
+            // WestPlay's where only the cluster is.
+            SUPPORTED_DRAWN.store(frame.max(1), Ordering::Release);
+            if let Some(bridge) = bridge::get() {
+                bridge.plugin.truck_supported.store(TRUCK_SUPPORTED, Ordering::Release);
+            }
+            return;
+        }
         // A truck's id can't be read while the telemetry thread writes it: the last answer stands meanwhile.
         let truck = bridge::get().and_then(|b| b.plugin.truck.read());
         let tablet = layout == westplay_shared::tablet_layout();
@@ -531,7 +574,7 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
         match latest {
             Some((latest, version)) => {
                 if screen.version != version {
-                    copy_frame(context, &screen.texture, screen.height, &latest);
+                    copy_frame(context, &screen.texture, screen.height, &latest, 0);
                     screen.version = version;
                 }
             }
@@ -590,17 +633,24 @@ unsafe fn refresh(context: &ID3D11DeviceContext, texture: ID3D11Texture2D, heigh
 ///
 /// # Safety
 /// As [`refresh`]: live textures of the game's device, `height` the screen texture's.
-unsafe fn copy_frame(context: &ID3D11DeviceContext, screen: &ID3D11Texture2D, height: u32, frame: &ID3D11Texture2D) {
+unsafe fn copy_frame(
+    context: &ID3D11DeviceContext,
+    screen: &ID3D11Texture2D,
+    height: u32,
+    frame: &ID3D11Texture2D,
+    top: u32,
+) {
     // SAFETY: the game's live context and textures (the caller's contract); the frame is the screen's width,
-    // and rows past it repeat its last row, within the screen's height.
+    // its rows the screen's, and rows past it repeat its last row, within the screen's height.
     unsafe {
-        context.CopySubresourceRegion(screen, 0, 0, 0, 0, frame, 0, None);
+        let page = D3D11_BOX { left: 0, top, front: 0, right: SCREEN_WIDTH, bottom: top + SCREEN_HEIGHT, back: 1 };
+        context.CopySubresourceRegion(screen, 0, 0, 0, 0, frame, 0, Some(&page));
         let bottom_row = D3D11_BOX {
             left: 0,
-            top: SCREEN_HEIGHT - 1,
+            top: top + SCREEN_HEIGHT - 1,
             front: 0,
             right: SCREEN_WIDTH,
-            bottom: SCREEN_HEIGHT,
+            bottom: top + SCREEN_HEIGHT,
             back: 1,
         };
         for row in SCREEN_HEIGHT..height {

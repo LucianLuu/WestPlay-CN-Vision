@@ -430,6 +430,10 @@ pub struct ScreenSettings {
     /// screen shows WestPlay); on, WestPlay's tablet, the truck's own screens then keeping the game's own.
     #[serde(deserialize_with = "lenient")]
     pub tablet_first: bool,
+    /// Whether WestPlay draws its page on the truck's instrument cluster (off until the player turns it on): on,
+    /// the digital clusters' displays show WestPlay's read-only page; off, the game's own cluster as it is.
+    #[serde(deserialize_with = "lenient")]
+    pub cluster: bool,
 }
 
 /// The screen's refresh rate: how often WestPlay's screen is redrawn for the game (Settings › Display &
@@ -682,6 +686,7 @@ mod tests {
                 truck_strip: TruckStrip::Off,
                 refresh_rate: RefreshRate::Hz30,
                 tablet_first: true,
+                cluster: false,
             },
             look: LookSettings {
                 wallpaper: Some("custom:Dusk".into()),

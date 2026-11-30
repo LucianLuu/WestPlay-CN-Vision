@@ -48,6 +48,8 @@ export function keybinds(players: readonly MusicPlayer[]): {
       }
       // The screen's brightness is the cab's, not a player's (CabinApp.tsx).
       if (action === 'brightnessDown' || action === 'brightnessUp') return null
+      // The cluster's own key flips its page's middle (cabin/cluster/ClusterFeed.tsx), not a player's volume.
+      if (action === 'clusterToggle') return null
       if (action === 'nextTrack' || action === 'previousTrack') {
         player.skip(action === 'nextTrack' ? 1 : -1)
         return null

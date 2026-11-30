@@ -27,6 +27,26 @@ pub(crate) const TEXTURE: &str = "cab_mark";
 /// The dashboard scripts the mod has the mark in, a path a line: what [`current`] compares.
 pub(crate) const LIST: &str = "material/ui/westplay/cab_marks.txt";
 
+/// The digital clusters' scripts WestPlay ships as its own copies: the official Scania S 2024e DLC's
+/// (`dlc_scania_s_2024e.scs`), which is encrypted, so its scripts can't be read here, and its own file can't be
+/// written into (the DLC's archive is the game's). WestPlay's mod's copy of the same path is what the game loads
+/// over the DLC's, and carries the cluster's image (the game's own copy is written verbatim, from the game's
+/// own, so the dashboard shows as it is).
+const DLC_DASHBOARDS: &[(&str, &str)] = &[
+    ("ui/dashboard/scania_2025_s.sii", include_str!("../dlc/scania_2025_s.sii")),
+    ("ui/dashboard/scania_2025_770.sii", include_str!("../dlc/scania_2025_770.sii")),
+    ("ui/dashboard/scania_2025_6x.sii", include_str!("../dlc/scania_2025_6x.sii")),
+    ("ui/dashboard/scania_2025_6x_770.sii", include_str!("../dlc/scania_2025_6x_770.sii")),
+    ("ui/dashboard/scania_2025_8x.sii", include_str!("../dlc/scania_2025_8x.sii")),
+    ("ui/dashboard/scania_2025_8x_770.sii", include_str!("../dlc/scania_2025_8x_770.sii")),
+    ("ui/dashboard/scania_2025_6x_s.sii", include_str!("../dlc/scania_2025_6x_s.sii")),
+];
+
+/// The copy WestPlay ships of a DLC's dashboard script, if it ships one.
+fn dlc_dashboard(path: &str) -> Option<&'static str> {
+    DLC_DASHBOARDS.iter().find(|(own, _)| *own == path).map(|(_, text)| *text)
+}
+
 /// The dashboard scripts to have the mark in, and those left as they are.
 #[derive(Debug, Default, PartialEq)]
 pub struct Marks {
@@ -49,7 +69,11 @@ impl Marks {
 /// mods' files, as it lists them: the last over the others).
 pub fn for_tablet(game: &GameFiles, mods: &[PathBuf], mod_trucks: &[Spot], profiles: &[Vec<PathBuf>]) -> Marks {
     let own = tablet::trucks(game).unwrap_or_default();
-    let trucks: BTreeSet<&str> = own.iter().chain(mod_trucks).map(|spot| spot.truck.as_str()).collect();
+    let mut trucks: BTreeSet<String> = own.iter().chain(mod_trucks).map(|spot| spot.truck.to_owned()).collect();
+    // The game's own buses as well as its trucks: their dashboard scripts are under `def/vehicle/bus`, which
+    // `tablet::trucks` never scans, so their clusters (the Coaches DLC's 1440 x 540 ones) got no mark and no WestPlay
+    // page (owner 2026-11-29: 「是数字仪表盘客车适配没了」).
+    trucks.extend(game.dirs("def/vehicle/bus").unwrap_or_default());
     let mods: Vec<(PathBuf, GameFiles)> =
         mods.iter().filter_map(|path| Some((path.clone(), mounted(path)?))).collect();
     marks(game, &mods, &trucks, profiles)
@@ -72,7 +96,7 @@ fn mounted(path: &Path) -> Option<GameFiles> {
 /// and doesn't count (owner 2026-11-06: a VNL 2025 dashboard mod installed from the Workshop, active in no profile,
 /// kept the mark out of the VNL 2025 and its tablet's music muffled). No profile loading any (no profile yet): marked
 /// if every installed copy is the game's.
-fn marks(game: &GameFiles, mods: &[(PathBuf, GameFiles)], trucks: &BTreeSet<&str>, profiles: &[Vec<PathBuf>]) -> Marks {
+fn marks(game: &GameFiles, mods: &[(PathBuf, GameFiles)], trucks: &BTreeSet<String>, profiles: &[Vec<PathBuf>]) -> Marks {
     let sources = || std::iter::once(game).chain(mods.iter().map(|(_, files)| files));
     let paths: BTreeSet<String> = sources().flat_map(|files| dashboards(files, trucks)).collect();
     let by_files: std::collections::HashMap<&Path, &GameFiles> =
@@ -94,22 +118,45 @@ fn marks(game: &GameFiles, mods: &[(PathBuf, GameFiles)], trucks: &BTreeSet<&str
         // support but for the tablet): WestPlay's mod is mounted where the player's mods aren't (TruckersMP), and a
         // mod's copy there replaced TruckersMP's own script at its path (a Škoda car mod's `skoda.sii` over
         // TruckersMP's Škoda Superb's: its text styles missing, the game stopped).
-        let Some(own) = read(game) else {
-            found.left.push((path, "not the game's own (a mod's script)".into()));
-            continue;
+        let shipped = read(game).is_none().then(|| dlc_dashboard(&path)).flatten();
+        let own = match read(game) {
+            Some(bytes) => bytes,
+            None => match shipped {
+                Some(text) => text.as_bytes().to_vec(),
+                None => {
+                    found.left.push((path, "not the game's own (a mod's script)".into()));
+                    continue;
+                }
+            },
         };
-        if !loaded.iter().all(|copy| *copy == own) {
+        // A profile loading a mod's copy of the game's script, or a mod bringing another: that script stays as the
+        // mod has it (owner 2026-11-16: WestPlay works on no vehicle it doesn't support but for the tablet) — but a
+        // digital cluster's (the trucks WestPlay's page goes on the cluster of), WestPlay's copy goes in all the
+        // same: its mod is mounted at the highest priority the game's mod pool has (the plugin's mount), so its
+        // copy is the one drawn where a workshop dashboard mod (YTHQ's, Avelium's) ships one at the same path
+        // (owner 2026-11-29: those kept WestPlay's page off the trucks they also cover).
+        let digital = String::from_utf8(own.clone()).map(|text| crate::game_mod::digital_cluster(&text)).unwrap_or(false);
+        if shipped.is_none() && !digital && !loaded.iter().all(|copy| *copy == own) {
             found.left.push((path, "a profile loads a mod's copy".into()));
             continue;
         }
-        if loaded.is_empty() && !sources().filter_map(read).all(|copy| copy == own) {
+        if shipped.is_none() && !digital && loaded.is_empty() && !sources().filter_map(read).all(|copy| copy == own) {
             found.left.push((path, "a mod brings another copy".into()));
             continue;
         }
         let first = own;
         let marked = String::from_utf8(first.clone())
             .map_err(|_| "not UTF-8 text".to_owned())
-            .and_then(|text| crate::game_mod::patch_dashboard_script(&text, TEXTURE));
+            .and_then(|text| {
+                let marked = crate::game_mod::patch_dashboard_script(&text, TEXTURE)?;
+                // A digital cluster's (1440 x 540): WestPlay's page on it too, off until the app draws it
+                // (`HostBlock::cluster_enabled`: the image is transparent then, and the game's cluster shows).
+                if crate::game_mod::digital_cluster(&text) {
+                    crate::game_mod::patch_cluster_script(&marked, &crate::game_mod::cluster_texture())
+                } else {
+                    Ok(marked)
+                }
+            });
         match marked {
             Ok(text) => found.scripts.push((path, text.into_bytes())),
             Err(why) => found.left.push((path, why)),
@@ -120,14 +167,17 @@ fn marks(game: &GameFiles, mods: &[(PathBuf, GameFiles)], trucks: &BTreeSet<&str
 
 /// The dashboard scripts (game paths, no leading slash) `trucks`' interiors in `files` name, their includes
 /// followed. Definitions that aren't text (encrypted) name none.
-fn dashboards(files: &GameFiles, trucks: &BTreeSet<&str>) -> BTreeSet<String> {
+fn dashboards(files: &GameFiles, trucks: &BTreeSet<String>) -> BTreeSet<String> {
     let mut paths = BTreeSet::new();
-    for truck in trucks {
-        let dir = format!("def/vehicle/truck/{truck}/interior");
-        for name in files.list(&dir).unwrap_or_default().iter().filter(|name| name.ends_with(".sii")) {
-            for unit in sii::read_units(files, &format!("{dir}/{name}")).unwrap_or_default() {
-                if let Some(script) = unit.get("dashboard_path") {
-                    paths.insert(script.trim_start_matches('/').to_owned());
+    // The trucks' and the buses' (`def/vehicle/bus`, the Coaches DLC's), as the game's own vehicles are titled.
+    for root in ["def/vehicle/truck/", "def/vehicle/bus/"] {
+        for truck in trucks {
+            let dir = format!("{root}{truck}/interior");
+            for name in files.list(&dir).unwrap_or_default().iter().filter(|name| name.ends_with(".sii")) {
+                for unit in sii::read_units(files, &format!("{dir}/{name}")).unwrap_or_default() {
+                    if let Some(script) = unit.get("dashboard_path") {
+                        paths.insert(script.trim_start_matches('/').to_owned());
+                    }
                 }
             }
         }
@@ -199,7 +249,7 @@ mod tests {
                 ("ui/dashboard/bus.sii", DASHBOARD),
             ],
         );
-        let found = marks(&game.mounted(), &[], &BTreeSet::from(["scania.r"]), &[]);
+        let found = marks(&game.mounted(), &[], &BTreeSet::from(["scania.r".to_owned()]), &[]);
         assert_eq!(found.left, []);
         let [(path, text)] = &found.scripts[..] else { panic!("{found:?}") };
         assert_eq!(path, "ui/dashboard/scania.sii");
@@ -222,7 +272,7 @@ mod tests {
                 ("ui/dashboard/scania.sii", DASHBOARD),
             ],
         );
-        let found = marks(&game.mounted(), &[], &BTreeSet::from(["scania.r"]), &[]);
+        let found = marks(&game.mounted(), &[], &BTreeSet::from(["scania.r".to_owned()]), &[]);
         let (bytes, built) =
             crate::game_mod::build(&game.mounted(), &[], &found, crate::game::Kind::Ets2, None).unwrap();
         assert_eq!(built.cab_marks, 1);
@@ -255,7 +305,7 @@ mod tests {
                 ("def/vehicle/truck/pgr/interior/dash.sui", "dashboard_path: \"/ui/dashboard/scania.sii\"\n"),
             ],
         );
-        let trucks = BTreeSet::from(["pgr"]);
+        let trucks: BTreeSet<String> = BTreeSet::from(["pgr".to_owned()]);
         // The truck's mod naming the game's script: marked.
         let found = marks(&game.mounted(), &[truck.with_path()], &trucks, &[]);
         assert_eq!(found.scripts.len(), 1);
@@ -284,7 +334,7 @@ mod tests {
         let mods = [car.with_path()];
         let active = vec![mods[0].0.clone()];
         for profiles in [vec![], vec![active]] {
-            let found = marks(&game.mounted(), &mods, &BTreeSet::from(["skoda.superb"]), &profiles);
+            let found = marks(&game.mounted(), &mods, &BTreeSet::from(["skoda.superb".to_owned()]), &profiles);
             assert_eq!(found.scripts, []);
             assert_eq!(
                 found.left,
@@ -307,7 +357,7 @@ mod tests {
         );
         let other = DASHBOARD.replace("white.mat", "black.mat");
         let dashboard_mod = Files::new("dashboard-profiles", &[("ui/dashboard/scania.sii", &other)]);
-        let trucks = BTreeSet::from(["pgr"]);
+        let trucks: BTreeSet<String> = BTreeSet::from(["pgr".to_owned()]);
         let mods = [truck.with_path(), dashboard_mod.with_path()];
         let (truck_files, dashboard_files) = (mods[0].0.clone(), mods[1].0.clone());
         let marked = |found: &Marks| String::from_utf8(found.scripts[0].1.clone()).unwrap();

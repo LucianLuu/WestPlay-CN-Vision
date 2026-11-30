@@ -490,6 +490,9 @@ export interface Strings {
     maps: string
     refreshRate: string
     refreshRateFooter: string
+    /** WestPlay's page on the truck's instrument cluster (the original's 仪表盘), off until turned on. */
+    instrumentCluster: string
+    instrumentClusterFooter: string
     trafficLights: string
     trafficLightsFooter: string
     zoomWithSpeed: string
