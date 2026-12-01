@@ -4,7 +4,7 @@
 /** The app's badge: the note in a ring, as NetEase's own mark is a note in a red round. */
 export function NoteGlyph({ on = false }: { on?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       {on && <path d="M12 1.6a10.4 10.4 0 1 0 0 20.8 10.4 10.4 0 0 0 0-20.8zm0 2.2a8.2 8.2 0 1 1 0 16.4 8.2 8.2 0 0 1 0-16.4z" fill="currentColor" />}
       <path
         d="M10.4 6.6 17 5.2v2.1l-5 1.1v7.4a2.9 2.9 0 1 1-1.6-2.6z"
@@ -17,7 +17,7 @@ export function NoteGlyph({ on = false }: { on?: boolean }) {
 /** Home: the house, filled while it's the tab. */
 export function RecommendGlyph({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       {on ? (
         <path d="M12 2.6 2.8 10v11.4h6.6v-6.6h5.2v6.6h6.6V10z" fill="currentColor" />
       ) : (
@@ -36,7 +36,7 @@ export function RecommendGlyph({ on }: { on: boolean }) {
 /** Playlists: a sleeve with a note on it, as NetEase draws a 歌单's own cover. */
 export function PlaylistGlyph({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <rect
         x="3.2"
         y="3.2"
@@ -58,7 +58,7 @@ export function PlaylistGlyph({ on }: { on: boolean }) {
 /** Charts and radio: bars of an equalizer, filled while it's the tab. */
 export function ChartsGlyph({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <g fill="currentColor" opacity={on ? 1 : 0.95}>
         <rect x="3.2" y="10" width="3.2" height="10.4" rx="1.4" />
         <rect x="8.6" y="4" width="3.2" height="16.4" rx="1.4" />
@@ -72,7 +72,7 @@ export function ChartsGlyph({ on }: { on: boolean }) {
 /** Mine: a person, filled while it's the tab. */
 export function MineGlyph({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       {on ? (
         <>
           <circle cx="12" cy="7.6" r="4.4" fill="currentColor" />
@@ -96,7 +96,7 @@ export function MineGlyph({ on }: { on: boolean }) {
 
 export function SearchGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="10.5" cy="10.5" r="6.8" fill="none" stroke="currentColor" strokeWidth="2.3" />
       <path d="m15.6 15.6 5.4 5.4" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
@@ -105,7 +105,7 @@ export function SearchGlyph() {
 
 export function BackGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M14.6 4.6 7.2 12l7.4 7.4"
         fill="none"
@@ -120,7 +120,7 @@ export function BackGlyph() {
 
 export function CloseGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
   )
@@ -129,7 +129,7 @@ export function CloseGlyph() {
 /** Now Playing put away: the chevron down. */
 export function DownGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M4.8 8.6 12 15.8l7.2-7.2"
         fill="none"
@@ -144,7 +144,7 @@ export function DownGlyph() {
 
 export function PlayGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M7 4.3v15.4a1 1 0 0 0 1.5.86l12.6-7.7a1 1 0 0 0 0-1.72L8.5 3.44A1 1 0 0 0 7 4.3z"
         fill="currentColor"
@@ -155,7 +155,7 @@ export function PlayGlyph() {
 
 export function PauseGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <rect x="5.5" y="3.5" width="4.4" height="17" rx="1.2" fill="currentColor" />
       <rect x="14.1" y="3.5" width="4.4" height="17" rx="1.2" fill="currentColor" />
     </svg>
@@ -164,7 +164,7 @@ export function PauseGlyph() {
 
 export function NextGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M5.2 4.4v15.2a.9.9 0 0 0 1.4.76l10.6-7.6a.9.9 0 0 0 0-1.5L6.6 3.7a.9.9 0 0 0-1.4.7z" fill="currentColor" />
       <rect x="18" y="4" width="2.6" height="16" rx="1.1" fill="currentColor" />
     </svg>
@@ -173,7 +173,7 @@ export function NextGlyph() {
 
 export function PreviousGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M18.8 4.4v15.2a.9.9 0 0 1-1.4.76L6.8 12.8a.9.9 0 0 1 0-1.5l10.6-7.6a.9.9 0 0 1 1.4.7z" fill="currentColor" />
       <rect x="3.4" y="4" width="2.6" height="16" rx="1.1" fill="currentColor" />
     </svg>
@@ -183,7 +183,7 @@ export function PreviousGlyph() {
 /** Shuffle: two crossing ways, with their arrows. */
 export function ShuffleGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M3 6.5h3.4c1.1 0 2.1.5 2.8 1.4l6.6 8.2c.7.9 1.7 1.4 2.8 1.4H21M3 17.5h3.4c1.1 0 2.1-.5 2.8-1.4l1.3-1.6M14.4 8.4l1.4-1.8c.7-.9 1.7-1.4 2.8-1.4H21"
         fill="none"
@@ -199,7 +199,7 @@ export function ShuffleGlyph() {
 /** Repeat: the two arrows round, a `1` in them for just this song. */
 export function RepeatGlyph({ one }: { one: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M6.4 5.4h9.2a4.4 4.4 0 0 1 4.4 4.4v2.2M17.6 18.6H8.4A4.4 4.4 0 0 1 4 14.2v-2.2"
         fill="none"
@@ -215,7 +215,7 @@ export function RepeatGlyph({ one }: { one: boolean }) {
 
 export function VolumeGlyph({ volume }: { volume: number }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M3.6 9.2h3.2L11.6 5v14l-4.8-4.2H3.6z" fill="currentColor" />
       {volume > 0.02 && (
         <path
@@ -244,7 +244,7 @@ export function VolumeGlyph({ volume }: { volume: number }) {
 
 export function LyricsGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M4 5.6h16M4 11h11M4 16.4h13"
         fill="none"
@@ -258,7 +258,7 @@ export function LyricsGlyph() {
 
 export function QueueGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M3.4 6.4h11M3.4 12h11M3.4 17.6h7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
       <path d="M17 9.4v8.2a2.2 2.2 0 1 1-1.6-2.1z" fill="currentColor" />
     </svg>
@@ -279,7 +279,7 @@ export function Equalizer({ playing }: { playing: boolean }) {
 /** A song that can't play here: the service has no right to it. */
 export function NoRightGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="2" />
       <path d="m6.2 6.2 11.6 11.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
@@ -289,7 +289,7 @@ export function NoRightGlyph() {
 /** A refresh (the QR code gone stale). */
 export function RefreshGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M20.2 12a8.2 8.2 0 1 1-2.6-6M20.4 4.2v5.6h-5.6"
         fill="none"
@@ -302,10 +302,33 @@ export function RefreshGlyph() {
   )
 }
 
+/** 心动模式: the heart with its beat line, lit while the mode is on. */
+export function HeartBeatGlyph({ on = false }: { on?: boolean }) {
+  return (
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M12 20.4 4.7 13.3a4.7 4.7 0 0 1 6.6-6.6l.7.7.7-.7a4.7 4.7 0 0 1 6.6 6.6z"
+        fill={on ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.6 12.4h2.2l1.2-2.4 2 4.4 1.2-2h2.2"
+        fill="none"
+        stroke={on ? 'var(--ne-base)' : 'currentColor'}
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 /** A check (signed in, or a step of the QR sign-in done). */
 export function CheckGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="m4.6 12.6 5 5.2L19.4 6.4"
         fill="none"
@@ -321,7 +344,7 @@ export function CheckGlyph() {
 /** A phone scanning a code (the QR sign-in's hint). */
 export function ScanGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M3.6 8.4V5.4a1.8 1.8 0 0 1 1.8-1.8h3M15.6 3.6h3a1.8 1.8 0 0 1 1.8 1.8v3M20.4 15.6v3a1.8 1.8 0 0 1-1.8 1.8h-3M8.4 20.4h-3a1.8 1.8 0 0 1-1.8-1.8v-3"
         fill="none"
@@ -337,7 +360,7 @@ export function ScanGlyph() {
 /** 我喜欢的音乐: the heart, filled while it's the loved one's card. */
 export function HeartGlyph({ on = false }: { on?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M12 20.4 4.7 13.3a4.7 4.7 0 0 1 6.6-6.6l.7.7.7-.7a4.7 4.7 0 0 1 6.6 6.6z"
         fill={on ? 'currentColor' : 'none'}
@@ -357,7 +380,7 @@ export function HeartGlyph({ on = false }: { on?: boolean }) {
  */
 export function NeteaseGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       {/* The red round. */}
       <circle cx="12" cy="12" r="11" fill="#e72d2c" />
       {/* The record's ring, as the mark's own disc shows it. */}

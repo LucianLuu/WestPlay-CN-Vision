@@ -5,8 +5,10 @@ import {
   type Account,
   type Artist,
   account as askAccount,
+  artist as askArtist,
   type Collection,
   likedSongs,
+  recommendSongs,
   setLiked,
   type SignInStart,
   type SignInState,
@@ -15,9 +17,11 @@ import {
   signInPoll,
   signInStart,
   signOut as signOutAtLayer,
+  songs,
   url as audioUrl,
 } from './layer'
 import { parseLrc, type Words } from './lyrics'
+import { WORDS } from './words'
 import { hears, levelOf, moveVolume, parseVolume, soundingVolume, startVolume, VOLUME_KEY, type Volume } from './volume'
 
 /**
@@ -40,10 +44,16 @@ export const TABS: readonly Tab[] = ['recommend', 'playlists', 'channels', 'mine
 
 export type Repeat = 'off' | 'all' | 'one'
 
+/**
+ * The one mode button's three states: the list in order, shuffled, or this song alone. The playback keeps the
+ * old `shuffle`/`repeat` fields; this names the mode the button shows.
+ */
+export type PlayMode = 'list' | 'shuffle' | 'one'
+
 /** A page over the tab's own. */
 export type View =
   /** A playlist's page (a chart's is one of these: a chart is a playlist the service keeps). */
-  | { n: number; kind: 'playlist'; id: number; name: string; picture: string; creator: string; count: number }
+  | { n: number; kind: 'playlist'; id: number; name: string; picture: string; creator: string; count: number; loved?: boolean }
   | { n: number; kind: 'album'; id: number; name: string; picture: string; artist: string }
   | { n: number; kind: 'artist'; id: number; name: string; picture: string }
   | { n: number; kind: 'results'; query: string }
@@ -115,12 +125,19 @@ interface NeteaseState {
   liked: number[] | null
   /** The songs whose heart is on its way to the layer (a second press waits rather than doubles). */
   liking: number[]
+  /** 心动模式: the next song is picked from 我喜欢的音乐 by how close it is to what plays now. */
+  heart: boolean
   /** The song the service had no right to, as the app said so (a new one is a new moment). */
   unsung: { id: number; name: string; n: number } | null
 }
 
 /** The words asked for so far, by song (`null`: the service has none for it). Kept for this session. */
 const words = new Map<number, Words | null>()
+/** 心动模式: the liked old loves and the new discoveries, fetched once the mode is turned on. */
+let heartLiked: Song[] = []
+let heartNew: Song[] = []
+/** Songs already played in heart mode, kept off the next pick so it doesn't loop straight back. */
+let heartRecent: number[] = []
 /** The words being asked for, by song, so two views of one song ask once. */
 const askingWords = new Map<number, Promise<Words | null>>()
 /** The answers pages have had, by their question (`useLoad`). */
@@ -178,6 +195,7 @@ export const useNetease = create<NeteaseState>()(() => ({
   signIn: null,
   liked: null,
   liking: [],
+  heart: false,
   unsung: null,
 }))
 
@@ -209,6 +227,8 @@ export function openCollection(collection: {
   picture: string
   creator?: string
   trackCount?: number
+  /** 我喜欢的音乐: the one page that carries the 心动模式 switch. */
+  loved?: boolean
 }): void {
   openView({
     kind: 'playlist',
@@ -217,6 +237,7 @@ export function openCollection(collection: {
     picture: collection.picture,
     creator: collection.creator ?? '',
     count: collection.trackCount ?? 0,
+    loved: collection.loved,
   })
 }
 
@@ -381,8 +402,7 @@ export function playOrPause(context?: PlayContext, tracks?: Song[]): void {
     return
   }
   audio.play()
-  // Up from silence: the element starts, and the ramp brings it in rather than dropping it on the
-  // player. A new song (`playFrom`) starts at their level outright: only pause and play ramp.
+  // Up from silence: the element starts, and the ramp brings it in rather than dropping it on the player.
   rampFade(1)
   // Its time runs from where it stopped once the element says it plays again (`sound` stays as it was: a song
   // whose sound never came has nothing to play on).
@@ -398,6 +418,17 @@ export function skip(direction: 1 | -1): void {
     audio.seek(0)
     show({ position: 0, at: now })
     return
+  }
+  // 心动模式: the next song comes from the liked old loves mixed with new discoveries, close to what plays now.
+  if (direction === 1 && useNetease.getState().heart) {
+    const current = currentTrack(playback)
+    const next = current ? pickHeartNext(current) : null
+    if (next) {
+      const pool = [...heartLiked, ...heartNew]
+      const index = pool.findIndex((song) => song.id === next.id)
+      begin({ kind: 'playlist', id: 0, name: WORDS.loved }, index >= 0 ? pool : [next], index >= 0 ? index : 0, 1)
+      return
+    }
   }
   const count = playback.tracks.length
   let index = playback.index + direction
@@ -432,16 +463,19 @@ export function seek(seconds: number): void {
   show({ position: Math.max(0, seconds), at: performance.now() })
 }
 
-export function toggleShuffle(): void {
-  const playback = useNetease.getState().playback
-  if (playback) show({ shuffle: !playback.shuffle })
+/** The playback's mode as the one button names it. */
+export function playMode(playback: Playback): PlayMode {
+  if (playback.repeat === 'one') return 'one'
+  if (playback.shuffle) return 'shuffle'
+  return 'list'
 }
 
-/** Off, the whole list, the one song: as NetEase's own button cycles. */
-export function cycleRepeat(): void {
+/** The one button: list order -> shuffle -> this song -> list order, as NetEase's own control cycles. */
+export function cyclePlayMode(): void {
   const playback = useNetease.getState().playback
   if (!playback) return
-  show({ repeat: playback.repeat === 'off' ? 'all' : playback.repeat === 'all' ? 'one' : 'off' })
+  const next: PlayMode = playMode(playback) === 'list' ? 'shuffle' : playMode(playback) === 'shuffle' ? 'one' : 'list'
+  show({ shuffle: next === 'shuffle', repeat: next === 'one' ? 'one' : 'all' })
 }
 
 /** The sound ended: the same song again on repeat one, the next otherwise. */
@@ -455,6 +489,112 @@ function songEnded(): void {
     return
   }
   skip(1)
+}
+
+// --- 心动模式 ----------------------------------------------------------------------------------------------
+
+/**
+ * Turns 心动模式 on or off. On, two pools are read: the liked old loves and new discoveries. The mix leans on
+ * the song playing when the mode is switched on — its artist and album guide what comes next. With no account
+ * there's no liked list to draw from, so the switch stands off.
+ */
+export async function toggleHeart(): Promise<void> {
+  const next = !useNetease.getState().heart
+  useNetease.setState({ heart: next })
+  if (!next) {
+    heartLiked = []
+    heartNew = []
+    heartRecent = []
+    return
+  }
+  await loadHeartPool(currentTrack(useNetease.getState().playback))
+}
+
+/** Reads the liked old loves and the new discoveries into the pools the next-song picker draws from. */
+async function loadHeartPool(current: Song | null): Promise<void> {
+  heartLiked = []
+  heartNew = []
+  heartRecent = []
+  if (useNetease.getState().account?.signedIn !== true) return
+
+  // Old loves: everything in 我喜欢的音乐, read from the kept ids or asked of the layer once.
+  let ids = useNetease.getState().liked
+  if (ids === null) {
+    try {
+      const answer = await likedSongs()
+      ids = answer.liked
+      useNetease.setState({ liked: ids })
+    } catch {
+      ids = []
+    }
+  }
+  if (ids.length > 0) {
+    try {
+      const answer = await songs(ids)
+      heartLiked = answer.songs.filter((song) => song && song.id)
+    } catch {
+      heartLiked = []
+    }
+  }
+
+  // New discoveries: the day's recommendations, plus the current song's own artist's other songs, so a song of
+  // one style brings more of that style. Liked songs and the current one aren't repeated here.
+  const fresh: Song[] = []
+  const push = (list: readonly Song[]) => {
+    for (const song of list) {
+      if (song && song.id && !fresh.some((each) => each.id === song.id)) fresh.push(song)
+    }
+  }
+  try {
+    push((await recommendSongs()).songs)
+  } catch {
+    // The daily mix didn't answer: the artist's songs are enough.
+  }
+  const artistId = current?.artistIds[0]
+  if (artistId) {
+    try {
+      push((await askArtist(artistId)).tracks)
+    } catch {
+      // The artist's songs didn't answer: daily mix only.
+    }
+  }
+  const likedIds = new Set(heartLiked.map((song) => song.id))
+  const currentId = current?.id ?? 0
+  heartNew = fresh.filter((song) => song.id !== currentId && !likedIds.has(song.id))
+}
+
+/** How close a song sits to the one playing: a shared artist beats a shared album, then nothing in common. */
+function similarity(song: Song, current: Song): number {
+  let score = 0
+  if (song.artistIds.some((id) => current.artistIds.includes(id))) score += 2
+  if (song.albumId !== 0 && song.albumId === current.albumId) score += 1
+  return score
+}
+
+/** The pool's closest unused song: highest similarity, ties broken at random. */
+function pickFrom(list: readonly Song[], current: Song, exclude: ReadonlySet<number>): Song | null {
+  const candidates = list.filter((song) => song.id !== current.id && !exclude.has(song.id))
+  if (candidates.length === 0) return null
+  const best = Math.max(...candidates.map((song) => similarity(song, current)))
+  const top = candidates.filter((song) => similarity(song, current) === best)
+  return top[Math.floor(Math.random() * top.length)]
+}
+
+/**
+ * The next song: half old loves, half new discoveries, each picked close to what plays now. A side with nothing
+ * usable hands over to the other; nothing fits anywhere and the normal list takes over.
+ */
+function pickHeartNext(current: Song): Song | null {
+  const exclude = new Set(heartRecent)
+  const liked = pickFrom(heartLiked, current, exclude)
+  const fresh = pickFrom(heartNew, current, exclude)
+  let chosen: Song | null
+  if (liked && fresh) chosen = Math.random() < 0.5 ? liked : fresh
+  else chosen = liked ?? fresh
+  if (!chosen) return null
+  heartRecent.push(chosen.id)
+  if (heartRecent.length > 12) heartRecent.shift()
+  return chosen
 }
 
 // --- The volume --------------------------------------------------------------------------------------------
@@ -753,7 +893,13 @@ export async function signOut(): Promise<void> {
     // The layer didn't answer: it says whose the account still is on the next look.
     return
   }
-  useNetease.setState({ account: { signedIn: false, nickname: '', userId: 0, picture: '', vip: false } })
+  useNetease.setState({
+    account: { signedIn: false, nickname: '', userId: 0, picture: '', vip: false },
+    heart: false,
+  })
+  heartLiked = []
+  heartNew = []
+  heartRecent = []
 }
 
 // --- The words ---------------------------------------------------------------------------------------------

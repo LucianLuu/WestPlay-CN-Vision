@@ -66,6 +66,10 @@ pub struct Capture {
     pub frames: Arc<AtomicU64>,
     /// Frames Windows Graphics Capture delivered (each the page drawn anew; some replaced before they're due).
     pub arrived: Arc<AtomicU64>,
+    /// Times Windows called back at all (`arrived` counts the ones a frame came from): zero here while the page
+    /// keeps drawing is the visual not being composed any more, not a frame lost on the way out (2026-11-30: a
+    /// player's capture stayed at zero for a whole minute, and the log couldn't say which it was).
+    pub woke: Arc<AtomicU64>,
     /// Times a frame couldn't go out because the game was copying the one before (it's tried again).
     pub dropped: Arc<AtomicU64>,
     /// Whether the shared texture's lock was abandoned (the game died holding it): the pipeline must be
@@ -107,13 +111,42 @@ impl Capture {
 
         let mailbox = Arc::new(Mailbox::new(Instant::now(), FRAME_INTERVAL));
         let arrived = Arc::new(AtomicU64::new(0));
+        let woke = Arc::new(AtomicU64::new(0));
+        // What Windows says it's capturing: a size of zero means a visual it has nothing to make frames from,
+        // and the page would draw for nobody.
+        match item.Size() {
+            Ok(size) => crate::log!("capture: watching a visual of {}x{}", size.Width, size.Height),
+            Err(e) => crate::log!("capture: the visual's size couldn't be read: {e}"),
+        }
+        let started = Instant::now();
         pool.FrameArrived(&TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new({
             let mailbox = mailbox.clone();
             let arrived = arrived.clone();
+            let woke = woke.clone();
             move |pool, _| {
                 let Some(pool) = pool.as_ref() else { return Ok(()) };
-                let frame = pool.TryGetNextFrame()?;
-                arrived.fetch_add(1, Ordering::Relaxed);
+                if woke.fetch_add(1, Ordering::Relaxed) == 0 {
+                    crate::log!(
+                        "capture: Windows called back {} ms after the capture started",
+                        started.elapsed().as_millis()
+                    );
+                }
+                let frame = match pool.TryGetNextFrame() {
+                    Ok(frame) => frame,
+                    Err(e) => {
+                        // Read once, not every frame: a pool that keeps failing would fill the log on its own.
+                        if arrived.load(Ordering::Relaxed) == 0 {
+                            crate::log!("capture: no frame could be had from the pool: {e}");
+                        }
+                        return Ok(());
+                    }
+                };
+                if arrived.fetch_add(1, Ordering::Relaxed) == 0 {
+                    crate::log!(
+                        "capture: the first frame came {} ms after the capture started",
+                        started.elapsed().as_millis()
+                    );
+                }
                 // The frame it replaces goes back to the pool here, after the mailbox is let go.
                 drop(mailbox.put(frame));
                 Ok(())
@@ -144,6 +177,7 @@ impl Capture {
             bridge,
             frames: Arc::new(AtomicU64::new(0)),
             arrived,
+            woke,
             dropped: Arc::new(AtomicU64::new(0)),
             abandoned: AtomicBool::new(false),
             clean,

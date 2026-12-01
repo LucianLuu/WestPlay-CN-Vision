@@ -1257,6 +1257,9 @@
   // `qqmine`: the signed-in account's profile card, its favourited songs, its own playlists and saved playlists.
   const mine = async () => {
     if (!savedCred && !savedCookie) throw new Error('not signed in')
+    // A star tapped a moment ago: the list is that write's (`favouriteWriting`), not the one it's about to
+    // replace.
+    await favouriteWriting
     const euin =
       savedCred?.encryptUin || savedCred?.encrypt_uin || cookieValue('euin') || savedCred?.str_musicid ||
       savedCred?.musicid || cookieValue('str_musicid') || cookieValue('musicid') ||
@@ -1742,9 +1745,15 @@
       post({ playback: null })
       return
     }
+    // The star travels with the song, so the app knows it without asking anything else; a song the
+    // account has in `我喜欢` lights it, and one it hasn't answered for yet is asked about here
+    // (once: the answer is kept).
+    if (player.track?.id) askFavourite([player.track.id])
     post({
       playback: {
-        track: player.track,
+        track: player.track
+          ? { ...player.track, favorite: isFavourite(player.track.id) }
+          : player.track,
         context: player.context,
         playing: !el.paused && !el.ended,
         loading: player.loading,
@@ -2068,6 +2077,159 @@
     loadCurrent(true)
   }
 
+  // --- The favourite star ------------------------------------------------------------------------
+  //
+  // The account's own `我喜欢` (`dirId` 201), read and written by the site's own two questions:
+  // `music.musicasset.SongFavRead` / `IsSongFanByMid` answers `m_fan`, a mid mapped to whether it is
+  // in there, and `music.musicasset.PlaylistDetailWrite` / `AddSonglist` (`DelSonglist`) changes it —
+  // the site's profile page deletes through the same one.
+  //
+  // Both were refused while the page's jar held half a session: `1000` and `500026`, and every one
+  // of the site's own pages read as anonymous (no `uin`, no `qm_keyst` in the kept string, so the
+  // `apply_cookies` that put it back left the site looking at nobody). With a sign-in that lands the
+  // account's cookies in the jar they answer unsigned, through this page's own `musicu`, on the
+  // site's own origin: `AddSonglist` → code 0, `m_fan` true, still true after the page reloads
+  // (checked 2026-12-01). The `500026` of 3.0.3+7 was that half session, not the signature.
+  //
+  // The site's own page is the fallback: its `收藏` button (`mod_btn__icon_like`, its `--like`
+  // suffix meaning the song is in) sends the site's signed write itself, so a tap this page couldn't
+  // put through is clicked there (`clickSiteFavourite`) rather than lost.
+  const FAVOURITES_DIR = 201
+  // The account's, as answered: mid → `true` when it's in `我喜欢`, `false` when it isn't, absent
+  // until asked (the star says nothing before it can).
+  const favouriteKnown = new Map()
+  const favouriteAsking = new Set()
+  // Asked and refused (`1000`: the site reads this page as nobody): not asked again until the
+  // credential changes, or every playback tick would be a request (2026-12-01).
+  const favouriteRefused = new Set()
+
+  const isFavourite = (id) => favouriteKnown.get(String(id ?? '')) === true
+
+  /** The star answers a tap now, and goes back to what it was if the account's own write is refused. */
+  const rememberFavourite = (key, on) => {
+    favouriteKnown.set(key, on)
+    if (player.track && String(player.track.id) === key) {
+      player.track.favorite = on
+      tellPlayback()
+    }
+  }
+
+  /** The account's `我喜欢`, for the songs it hasn't answered for yet (one request, many mids). */
+  const askFavourite = async (ids) => {    const wanted = ids
+      .map((one) => String(one ?? ''))
+      .filter((one) => one && !favouriteKnown.has(one) && !favouriteAsking.has(one) && !favouriteRefused.has(one))
+    if (!wanted.length) return
+    for (const one of wanted) favouriteAsking.add(one)
+    try {
+      const data = await musicu('music.musicasset.SongFavRead', 'IsSongFanByMid', { v_songMid: wanted })
+      const fan = data?.m_fan ?? {}
+      for (const one of wanted) {
+        // A mid the answer skips stays unknown rather than becoming a `false` nobody said.
+        if (fan[one] === undefined) continue
+        favouriteKnown.set(one, fan[one] === true || fan[one] === 1)
+      }
+      if (player.track && favouriteKnown.has(String(player.track.id))) tellPlayback()
+    } catch (error) {
+      // Asked and unanswered: the star stays as it was (the song plays the same either way).
+      post({ qqProbe: "the star's state didn't read: " + (error?.message ?? error) })
+      for (const one of wanted) favouriteRefused.add(one)
+      if (isNobody(error)) post({ signedIn: false, playing: false, avatar: null })
+    } finally {
+      for (const one of wanted) favouriteAsking.delete(one)
+    }
+  }
+
+  // The site's own "you're nobody": `1000` from a question the account had to answer, `500026` from one
+  // it had to write. A kept cookie string can be half a login (no `uin`: the site's pages read as
+  // anonymous, and the star's own read and write are refused), so these two are worth telling the app
+  // about — it asks to sign in again instead of showing a login the site doesn't have.
+  const isNobody = (error) => /site code (1000|500026)/.test(String(error?.message ?? error))
+
+  /** Whether the site itself agrees this page holds a login (the string alone can be half of one). */
+  const verifySignedIn = async () => {
+    if (savedCred == null && savedCookie === '') return
+    const mid = String(player.track?.id ?? '')
+    if (!mid) return
+    try {
+      await musicu('music.musicasset.SongFavRead', 'IsSongFanByMid', { v_songMid: [mid] })
+    } catch (error) {
+      if (isNobody(error)) {
+        post({ qqProbe: 'the site reads this page as signed out: ' + (error?.message ?? error) })
+        post({ signedIn: false, playing: false, avatar: null })
+      }
+    }
+  }
+
+  /**
+   * The site's own song page, its own `收藏` button clicked: the way the site writes a favourite
+   * itself (signed, from its own script). Used only when this page's own request was refused.
+   */
+  const clickSiteFavourite = (mid, on) =>
+    new Promise((done) => {
+      const frame = document.createElement('iframe')
+      frame.style.cssText = 'position:fixed;left:-3000px;top:0;width:1280px;height:800px;border:0'
+      frame.src = `https://y.qq.com/n/ryqq/songDetail/${encodeURIComponent(mid)}`
+      let finished = false
+      const finish = (ok) => {
+        if (finished) return
+        finished = true
+        clearInterval(tick)
+        frame.remove()
+        done(ok)
+      }
+      document.body.appendChild(frame)
+      const started = Date.now()
+      const tick = setInterval(() => {
+        if (Date.now() - started > 12000) return finish(false)
+        let button = null
+        let liked = false
+        try {
+          const doc = frame.contentDocument
+          const icon = doc?.querySelector('[class*="mod_btn__icon_like"]')
+          button = icon?.closest('a, button') ?? null
+          liked = !!icon && String(icon.className).includes('--like')
+        } catch {
+          // Not the song page yet (or not one this page may read): keep waiting.
+          return
+        }
+        if (!button) return
+        if (liked === on) return finish(true)
+        button.click()
+        setTimeout(() => finish(true), 1500)
+      }, 400)
+    })
+
+  /** The star: `on` puts the song in the account's `我喜欢`, `off` takes it out. Writes one at a time, and a
+   * question about `我喜欢` waits for the last of them: the app asks the list again the moment a star is
+   * tapped, and reading it 5 ms after the write started showed the old list — a song put back was missing
+   * from it (2026-12-01). */
+  let favouriteWriting = Promise.resolve()
+
+  const setFavourite = async (id, on) => {
+    const done = favouriteWriting.then(() => writeFavourite(id, on))
+    favouriteWriting = done.catch(() => {})
+    return done
+  }
+
+  const writeFavourite = async (id, on) => {
+    const key = String(id ?? player.track?.id ?? '')
+    if (!key) return false
+    const was = favouriteKnown.get(key)
+    rememberFavourite(key, on)
+    try {
+      await musicu('music.musicasset.PlaylistDetailWrite', on ? 'AddSonglist' : 'DelSonglist', {
+        dirId: FAVOURITES_DIR,
+        v_songInfo: [{ songType: 0, songId: 0, songMid: key }],
+      })
+      return true
+    } catch (error) {
+      if (await clickSiteFavourite(key, on)) return true
+      rememberFavourite(key, was === true)
+      post({ qqProbe: "the account's favourite didn't write: " + (error?.message ?? error) })
+      return false
+    }
+  }
+
   const CONTROLS = {
     async play(msg) {
       const ids = (msg.songs ?? []).filter(Boolean)
@@ -2099,7 +2261,10 @@
       player.shuffle = msg.shuffle ?? player.shuffle
       loadCurrent(true)
     },
-    pause: () => window.westplayPauseOwn?.(audio()) ?? audio().pause(),
+    pause: () => {
+      const el = audio()
+      window.westplayPauseOwn?.(el) ?? el.pause()
+    },
     next: () => step(1),
     previous: () => step(-1),
     seek: (msg) => {
@@ -2127,7 +2292,8 @@
         loadCurrent(true)
       }
     },
-    favorite: () => {},
+    favorite: (msg) => setFavourite(msg?.id, !!msg?.on),
+    // `add` (添加到歌单) has no answer the site takes without its signature either; left as it was.
     add: () => {},
   }
 
@@ -2160,8 +2326,13 @@
       // 下一页又读回来，报告“已登录”——账号就这么回来了（2026-11-28：点退出登录，账号没退）。
       if (!cookies) savedCred = null
       homeCache = null
+      // 换了账号（或退了）：手上那一份得重新读，不然上一号的心还是亮的。
+      favouriteKnown.clear()
+      favouriteRefused.clear()
       saveCredential()
       post({ signedIn: savedCred != null || savedCookie !== '', playing: false, avatar: null })
+      // 字符串只是一张快照，可能是半份登录：站点自己若不认，就把“已登录”收回去（免得星标亮着一个假账号）。
+      verifySignedIn()
       return
     }
     // The cab's own first: its words aren't the app's commands.
@@ -2189,4 +2360,6 @@
   // means the session survived the restart, so report signed in; otherwise nothing plays yet.
     post({ ready: true })
   post({ signedIn: savedCred != null || savedCookie !== '', playing: false, avatar: null })
+  // 启动时把“已登录”按站点自己的说法核一遍：kept session 可能是半份（少了 uin）。
+  verifySignedIn()
 })()

@@ -665,6 +665,26 @@ impl QqMusic {
         if let Err(error) = self.view.add_cookies(&parsed) {
             crate::log!("[qq music] couldn't put the session's cookies in the page's jar: {error}");
         }
+        // The string is a snapshot, and a snapshot can be half a login: without the account's own
+        // `uin`/`qm_keyst` the site reads every one of its pages as anonymous, and the write it
+        // answers with `500026` looks like a signature's fault (2026-12-01). Said here, where the
+        // string arrives, so a half one isn't quietly taken for a sign-in.
+        let names: Vec<&str> = cookies
+            .split(';')
+            .filter_map(|pair| pair.trim().split_once('=').map(|(name, value)| (name.trim(), value.trim())))
+            .filter(|(name, value)| !name.is_empty() && !value.is_empty())
+            .map(|(name, _)| name)
+            .collect();
+        let missing: Vec<&str> = ["uin", "qm_keyst", "login_type", "psrf_qqopenid"]
+            .into_iter()
+            .filter(|one| !names.contains(one))
+            .collect();
+        if !missing.is_empty() {
+            crate::log!(
+                "[qq music] the kept session is half a login: no {}",
+                missing.join(", ")
+            );
+        }
         let message = serde_json::json!({ "action": "credential", "cookies": cookies }).to_string();
         self.post_script(&message)
     }

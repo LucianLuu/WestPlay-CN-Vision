@@ -26,17 +26,16 @@ const HEARTBEAT_MS = 1500
 
 /** What the dashboard shows it's in: "12", "R", "N". The game says it twice: the gearbox's number (`engine.gear`,
  * which counts the box's own gears) and the one its dashboard shows (`displayed.gear`) — the latter is the dashboards'
- * on every truck, so it is what's shown. Only where the game gives none (0) does the gearbox's stand in: that is the
- * dashboards' too, on every truck but the Scania S and R, whose 12 + 2 range box runs a gear ahead of them (the owner
- * checked it, 2026-11-28), so theirs are shown one down. First stays first (a stop's "1" is likelier right than
- * "N"). */
+ * on every truck but the Scania S and R, whose 12 + 2 range box runs a gear ahead of both (the owner checked it
+ * 2026-11-28, and again 2026-12-01: our "6" against the truck's own "5"), so theirs are shown one down whichever of
+ * the two the game gave us. First stays first (a stop's "1" is likelier right than "N"). */
 function gearOf(gear: number, displayed: number, truck: string): string {
   const showed = displayed !== 0
   const raw = showed ? displayed : gear
   if (raw < 0) return 'R'
   if (raw === 0) return 'N'
   if (raw === 1) return '1'
-  const ahead = !showed && /scania\.(s|r)_/i.test(truck)
+  const ahead = /scania\.(s|r)_/i.test(truck)
   return String(ahead ? raw - 1 : raw)
 }
 
@@ -146,6 +145,8 @@ export function ClusterFeed() {
           left: telemetry.leftBlinker,
           right: telemetry.rightBlinker,
         },
+        // The parking brake set, drawn as its own red lamp beside the others (owner 2026-12-01).
+        parkingBrake: telemetry.parkingBrake ?? false,
         // The navigation map is always on (owner 2026-11-28: its switch went, the map's place is the cluster's
         // middle), with where the truck is on it: the game's ground plane, x east and z south, and the heading in
         // turns (0 = north).

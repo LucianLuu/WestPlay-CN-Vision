@@ -14,6 +14,7 @@ export const strings: Strings = {
   then: 'Then',
   arrive: 'Arrive at destination',
   turns: {
+    straight: 'Continue straight',
     'slight-left': 'Bear left',
     left: 'Turn left',
     'sharp-left': 'Turn sharp left',
@@ -459,6 +460,9 @@ export const strings: Strings = {
     vehicleBar: 'Vehicle Bar',
     vehicleBarFooter: 'The truck’s information bar beside WestPlay. Turned off, WestPlay fills the whole screen.',
     textSize: 'Text Size',
+    iconSize: 'Icon Size',
+    iconSizeAbout: 'Adjust icons relative to this vehicle’s screen. The same percentage applies when you change vehicles.',
+    vehicleDefault: 'Vehicle default',
     reduceTransparency: 'Reduce Transparency',
     brightness: 'Brightness',
     textSizeAbout: 'WestPlay’s apps will adjust to your preferred reading size below.',

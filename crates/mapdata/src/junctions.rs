@@ -17,7 +17,7 @@ use std::path::Path;
 
 use crate::files::{FileError, GameFiles};
 use crate::geometry::{self, Point, PrefabPlacement, distance};
-use crate::lanes::{self, Carriageways};
+use crate::lanes::{self, Carriageways, Lane, LaneDirection};
 use crate::prefab::Prefab;
 use crate::sector::ItemData;
 use crate::surface::{
@@ -36,6 +36,7 @@ pub struct RouteNode {
 /// A way the route turns at a junction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
+    Straight,
     SlightLeft,
     Left,
     SharpLeft,
@@ -57,6 +58,7 @@ impl Turn {
     /// Its name, as the page knows it (`"keep-left"`, `"roundabout"`…).
     pub fn name(self) -> &'static str {
         match self {
+            Self::Straight => "straight",
             Self::SlightLeft => "slight-left",
             Self::Left => "left",
             Self::SharpLeft => "sharp-left",
@@ -89,6 +91,19 @@ pub struct Junction {
     pub span: usize,
     pub path: Vec<Point>,
     pub maneuver: Option<Maneuver>,
+    /// The recorded lanes of the route's approach, in driving order from left to right.
+    pub lanes: Vec<Lane>,
+}
+
+/// A parking position matched to one occurrence of a coach stop on the route.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoachAnchor {
+    /// Index of the game's marked arrival node.
+    pub node: usize,
+    /// The parking position in metres (x, z).
+    pub position: Point,
+    /// The route span beside the parking position, or `None` when it is the arrival node itself.
+    pub span: Option<usize>,
 }
 
 /// What the route takes from the game's files: the way through each junction it crosses, and where it runs
@@ -102,6 +117,8 @@ pub struct Ways {
     /// The way of each node's roads, either way along them: what a route planned here has no word of, and the game's
     /// route has.
     pub forward: Vec<Point>,
+    /// Parking positions whose approach could be matched to an ordered coach arrival.
+    pub coach_anchors: Vec<CoachAnchor>,
 }
 
 /// The game's files (with the map mods the player plays), the map they're read for, and the definitions the
@@ -130,6 +147,12 @@ impl Junctions {
     /// The way through each prefab the route `nodes` crosses (each pair of consecutive nodes that are ends
     /// of one prefab), and its turn there; and where the route runs across its roads.
     pub fn junctions(&self, nodes: &[RouteNode]) -> Result<Ways, MapError> {
+        self.junctions_with_coach_stops(nodes, &[])
+    }
+
+    /// Resolves ways along `nodes` and parking positions for the game's ordered `coach_stops` indices.
+    /// Returns the ways and the uniquely matched stops, or a `MapError` if a sector cannot be read.
+    pub fn junctions_with_coach_stops(&self, nodes: &[RouteNode], coach_stops: &[usize]) -> Result<Ways, MapError> {
         // Every sector a node is in, and those around it (a prefab and its nodes may lie in different ones).
         let sectors: BTreeSet<(i32, i32)> = nodes
             .iter()
@@ -150,6 +173,7 @@ impl Junctions {
         let mut prefabs = Prefabs::new(&self.files, &self.definitions);
         let shifted = shifted_nodes(&map, &self.definitions, &self.looks, &mut prefabs, &prefabs_at, nodes);
         let mut junctions = Vec::new();
+        let mut coach_prefabs = HashMap::new();
         // The junctions whose way is its lanes, never the road's line, and where along the way (a share of its length,
         // first and last) the line is exactly on them: where it passes a barrier (a toll booth, a border gate: the one it
         // drives through), there; where trucks are kept to lanes of their own with no barrier on them, the middle.
@@ -183,7 +207,11 @@ impl Junctions {
                 } else if prefab.trucks_kept_apart(own(a), own(b)) {
                     on_lanes.insert(span, [0.5, 0.5]);
                 }
-                junctions.push(Junction { span, path: placed, maneuver: maneuver(prefab, own(a), own(b)) });
+                let (maneuver, lanes) = guidance(prefab, own(a), own(b));
+                junctions.push(Junction { span, path: placed, maneuver, lanes });
+                if !coach_stops.is_empty() {
+                    coach_prefabs.insert(span, map.items[index].uid);
+                }
                 break;
             }
         }
@@ -213,7 +241,11 @@ impl Junctions {
                 // Straight on (no turn to make: on along a motorway past its exit, through a lane closing),
                 // between roads: on along them, as the road would run, not along whichever lane the
                 // junction's way takes (a lane leaning towards the exit and back).
-                (None, Some((from, _, leaving)), Some((to, _, arriving))) => hermite(from, leaving, to, arriving),
+                (
+                    None | Some(Maneuver { turn: Turn::Straight, .. }),
+                    Some((from, _, leaving)),
+                    Some((to, _, arriving)),
+                ) => hermite(from, leaving, to, arriving),
                 _ => onto_ends(&junction.path, at(junction.span), at(junction.span + 1)),
             };
         }
@@ -226,8 +258,76 @@ impl Junctions {
             .collect();
         let forward =
             nodes.iter().map(|node| map.nodes.get(&node.uid).map_or([1.0, 0.0], geometry::node_forward)).collect();
-        Ok(Ways { junctions, shifts, forward })
+        let coach_anchors = coach_anchors(&map, nodes, coach_stops, &coach_prefabs);
+        Ok(Ways { junctions, shifts, forward, coach_anchors })
     }
+}
+
+/// Matches a coach stop only to an adjacent span of its marked arrival. The same road can appear again
+/// in reverse on a round trip, and a prefab can have more than one stop.
+fn coach_anchors(
+    map: &world::Map,
+    route: &[RouteNode],
+    stops: &[usize],
+    prefabs: &HashMap<usize, u64>,
+) -> Vec<CoachAnchor> {
+    if stops.is_empty() {
+        return Vec::new();
+    }
+    let parking: Vec<_> = map
+        .items
+        .iter()
+        .filter_map(|item| match item.data {
+            ItemData::BusStop { attached, node } if node != 0 => Some((attached, node)),
+            _ => None,
+        })
+        .collect();
+    let attached: BTreeSet<_> = parking.iter().map(|&(attached, _)| attached).collect();
+    let roads: HashMap<_, _> = map
+        .items
+        .iter()
+        .filter_map(|item| match item.data {
+            ItemData::Road { start_node, end_node, .. } if attached.contains(&item.uid) => {
+                Some((item.uid, [start_node, end_node]))
+            }
+            _ => None,
+        })
+        .collect();
+    stops.iter().filter_map(|&index| coach_anchor(map, route, index, &parking, &roads, prefabs)).collect()
+}
+
+/// Matches the marked node itself, or a single parking position beside one of its traversed ways.
+fn coach_anchor(
+    map: &world::Map,
+    route: &[RouteNode],
+    index: usize,
+    parking: &[(u64, u64)],
+    roads: &HashMap<u64, [u64; 2]>,
+    prefabs: &HashMap<usize, u64>,
+) -> Option<CoachAnchor> {
+    let arrival = map.nodes.get(&route.get(index)?.uid)?;
+    if parking.iter().any(|&(_, node)| node == arrival.uid) {
+        return Some(CoachAnchor { node: index, position: geometry::node_point(arrival), span: None });
+    }
+    let spans = [index.checked_sub(1), Some(index)].into_iter().flatten();
+    let mut matching = spans.filter_map(|span| {
+        let pair = route.get(span..span + 2)?;
+        let ends = [pair[0].uid, pair[1].uid];
+        let mut stations = parking.iter().filter(|&&(parent, _)| {
+            parent != 0
+                && [arrival.backward_item, arrival.forward_item].contains(&parent)
+                && (prefabs.get(&span) == Some(&parent)
+                    || roads.get(&parent).is_some_and(|&road| road == ends || road == [ends[1], ends[0]]))
+        });
+        let &(_, node) = stations.next()?;
+        Some((span, node, stations.next().is_none()))
+    });
+    let (span, node, unique) = matching.next()?;
+    if !unique || matching.next().is_some() {
+        return None;
+    }
+    let position = geometry::node_point(map.nodes.get(&node)?);
+    Some(CoachAnchor { node: index, position, span: Some(span) })
 }
 
 /// Less than this between a road's two surfaces is them meeting, metres: one asphalt (the gaps the game's looks have are none
@@ -450,6 +550,8 @@ const STRAIGHT: f32 = 20.0;
 /// `FORK_TAKEN` (a slip road leaves its motorway at an angle).
 const FORK_OTHER: f32 = 25.0;
 const FORK_TAKEN: f32 = 50.0;
+/// If both branches are nearly aligned with the approach, show both sides of the fork.
+const FORK_STRAIGHT_MARGIN: f32 = 5.0;
 const SLIGHT: f32 = 45.0;
 const TURN: f32 = 135.0;
 const SHARP: f32 = 165.0;
@@ -466,6 +568,11 @@ const SHARP: f32 = 165.0;
 ///   end across the way in). Otherwise a slight, plain or sharp turn, or back the way it came; straight on
 ///   is nothing to do.
 pub fn maneuver(prefab: &Prefab, from: usize, to: usize) -> Option<Maneuver> {
+    maneuver_with_alternative(prefab, from, to).map(|(step, _)| step)
+}
+
+/// The maneuver and the angle of the other nearly straight exit used to detect a fork, if one exists.
+fn maneuver_with_alternative(prefab: &Prefab, from: usize, to: usize) -> Option<(Maneuver, Option<f32>)> {
     let (_, taken) = prefab.lanes(from, to)?;
     let ways: Vec<(usize, f32)> = (0..prefab.nodes.len())
         .filter(|&end| end != from && end != to)
@@ -481,7 +588,7 @@ pub fn maneuver(prefab: &Prefab, from: usize, to: usize) -> Option<Maneuver> {
     let angle = turn_to(to);
     if prefab.has_ring() {
         let nearer = ways.iter().filter(|&&(_, length)| length < taken).count();
-        return Some(Maneuver { turn: Turn::Roundabout((nearer + 1).min(u8::MAX as usize) as u8), angle });
+        return Some((Maneuver { turn: Turn::Roundabout((nearer + 1).min(u8::MAX as usize) as u8), angle }, None));
     }
     let other = ways
         .iter()
@@ -527,7 +634,54 @@ pub fn maneuver(prefab: &Prefab, from: usize, to: usize) -> Option<Maneuver> {
         }
         _ => Turn::UTurn,
     };
-    Some(Maneuver { turn, angle })
+    Some((Maneuver { turn, angle }, other.map(|(_, angle)| angle)))
+}
+
+/// Turns use the existing prompt. A straight-through junction gets a prompt only when its recorded
+/// lanes offer a choice that matters: at least one can continue, while another goes elsewhere.
+fn guidance(prefab: &Prefab, from: usize, to: usize) -> (Option<Maneuver>, Vec<Lane>) {
+    let taken = maneuver_with_alternative(prefab, from, to);
+    let step = taken.map(|(step, _)| step);
+    let way_in = prefab.nodes[from].direction;
+    let angle_to = |end: usize| signed_angle(way_in, prefab.nodes[end].direction.map(|d| -d));
+    let angle = angle_to(to);
+    if step.is_none() && (prefab.nodes.len() < 3 || angle.abs() >= STRAIGHT) {
+        return (None, Vec::new());
+    }
+    let direction = |end| {
+        // Near-parallel forks can have straight tangents even though one branch is an exit.
+        let angle = angle_to(end);
+        let at_exit = if end == to {
+            taken
+        } else if angle.abs() < FORK_TAKEN {
+            maneuver_with_alternative(prefab, from, end)
+        } else {
+            None
+        };
+        let (turn, other_angle) = at_exit.map_or((None, None), |(step, other)| (Some(step.turn), other));
+        match turn {
+            Some(Turn::KeepLeft | Turn::KeepRight)
+                if angle.abs() < STRAIGHT
+                    && other_angle.is_some_and(|other| angle.abs() + FORK_STRAIGHT_MARGIN < other.abs()) =>
+            {
+                LaneDirection::Straight
+            }
+            Some(Turn::KeepLeft | Turn::ExitLeft) => LaneDirection::KeepLeft,
+            Some(Turn::KeepRight | Turn::ExitRight) => LaneDirection::KeepRight,
+            _ => match angle.abs() {
+                a if a < STRAIGHT => LaneDirection::Straight,
+                a if a >= SHARP => LaneDirection::UTurn,
+                _ if angle < 0.0 => LaneDirection::Left,
+                _ => LaneDirection::Right,
+            },
+        }
+    };
+    let lanes = lanes::guidance(prefab, from, to, direction);
+    match step {
+        Some(step) => (Some(step), lanes),
+        None if lanes.iter().any(|lane| !lane.recommended) => (Some(Maneuver { turn: Turn::Straight, angle }), lanes),
+        None => (None, Vec::new()),
+    }
 }
 
 /// The turn from the way `from` to the way `to` (unit directions on the ground, x east and z south),
@@ -754,15 +908,75 @@ mod tests {
     }
 
     #[test]
+    fn guidance_uses_every_recorded_lane_that_reaches_the_exit() {
+        use LaneDirection::{Left, Right, Straight};
+        let (south, east, north, west) = ([0.0, 30.0], [30.0, 0.0], [0.0, -30.0], [-30.0, 0.0]);
+        let (left, left_through, through, right_through, right) =
+            ([-9.0, 30.0], [-4.5, 30.0], south, [4.5, 30.0], [9.0, 30.0]);
+        let split = [-4.5, 9.0];
+        let mut crossing = prefab(
+            &[(south, [0.0, -1.0]), (east, [-1.0, 0.0]), (north, [0.0, 1.0]), (west, [1.0, 0.0])],
+            &[
+                (left, west, vec![]),
+                (left_through, split, vec![2, 3]),
+                (split, west, vec![]),
+                (split, north, vec![]),
+                (through, north, vec![]),
+                (right_through, north, vec![]),
+                (right_through, east, vec![]),
+                (right, east, vec![]),
+                ([13.5, 30.0], west, vec![]), // A car-only curve.
+                (east, south, vec![]),        // The opposite direction isn't an entrance lane.
+            ],
+        );
+        crossing.nodes[0].lanes = 8;
+        crossing.nodes[0].curves_in = vec![8, 7, 5, 4, 0, 1, 6];
+        crossing.curves[8].trucks = false;
+
+        let (_, lanes) = guidance(&crossing, 0, 3);
+        assert_eq!(
+            lanes,
+            vec![
+                Lane { directions: vec![Left], recommended: true },
+                Lane { directions: vec![Straight, Left], recommended: true },
+                Lane { directions: vec![Straight], recommended: false },
+                Lane { directions: vec![Right, Straight], recommended: false },
+                Lane { directions: vec![Right], recommended: false },
+            ]
+        );
+        let recommended =
+            |to| guidance(&crossing, 0, to).1.into_iter().map(|lane| lane.recommended).collect::<Vec<_>>();
+        assert_eq!(recommended(1), [false, false, false, true, true]);
+        assert_eq!(recommended(2), [false, true, true, true, false]);
+        assert_eq!(guidance(&crossing, 0, 2).0.unwrap().turn, Turn::Straight);
+
+        crossing.curves[0].trucks = false;
+        crossing.curves[2].trucks = false;
+        let (turn, lanes) = guidance(&crossing, 0, 3);
+        assert_eq!(turn.unwrap().turn, Turn::Left);
+        assert!(lanes.is_empty());
+    }
+
+    #[test]
     fn a_slip_road_is_an_exit_and_the_motorway_past_it_nothing() {
         // A three-lane motorway heading north: two lanes go on, one leaves to the right.
         let (start, on, off) = ([0.0, 0.0], [-2.0, -40.0], [15.0, -38.0]);
-        let exit = prefab(
+        let mut exit = prefab(
             &[(start, [0.0, -1.0]), (on, [0.0, 1.0]), (off, [-0.3, 0.95])],
-            &[(start, on, vec![]), ([1.0, 0.0], on, vec![]), (start, off, vec![])],
+            &[([-4.5, 0.0], on, vec![]), (start, on, vec![]), ([4.5, 0.0], off, vec![])],
         );
+        exit.nodes[0].curves_in = vec![0, 1, 2];
         assert_eq!(turn(&exit, 0, 2), Some(Turn::ExitRight));
         assert_eq!(turn(&exit, 0, 1), None);
+        let (_, through) = guidance(&exit, 0, 1);
+        assert_eq!(
+            through,
+            vec![
+                Lane { directions: vec![LaneDirection::Straight], recommended: true },
+                Lane { directions: vec![LaneDirection::Straight], recommended: true },
+                Lane { directions: vec![LaneDirection::KeepRight], recommended: false },
+            ]
+        );
         // As many lanes each way: a fork, kept to on its side.
         let fork = prefab(
             &[(start, [0.0, -1.0]), (on, [0.0, 1.0]), (off, [-0.3, 0.95])],
@@ -770,6 +984,49 @@ mod tests {
         );
         assert_eq!(turn(&fork, 0, 2), Some(Turn::KeepRight));
         assert_eq!(turn(&fork, 0, 1), Some(Turn::KeepLeft));
+    }
+
+    #[test]
+    fn a_motorway_fork_shows_straight_and_ramp_arrows_on_their_recorded_lanes() {
+        use LaneDirection::{KeepLeft, KeepRight, Straight};
+        // As at ger_hw2_exit_double_v02: the centre lane reaches both the main road and its exit.
+        let (start, on, off, split) = ([0.0, 0.0], [0.0, -63.0], [14.0, -62.0], [-2.25, -20.0]);
+        let mut fork = prefab(
+            &[(start, [0.0, -1.0]), (on, [0.0, 1.0]), (off, [-0.258819, 0.965926])],
+            &[
+                ([-6.75, 0.0], on, vec![]),
+                ([-2.25, 0.0], split, vec![2, 3]),
+                (split, on, vec![]),
+                (split, off, vec![]),
+                ([2.25, 0.0], off, vec![]),
+            ],
+        );
+        fork.nodes[0].curves_in = vec![0, 1, 4];
+        let (step, lanes) = guidance(&fork, 0, 2);
+        assert_eq!(step.unwrap().turn, Turn::KeepRight);
+        assert_eq!(
+            lanes,
+            [
+                Lane { directions: vec![Straight], recommended: false },
+                Lane { directions: vec![Straight, KeepRight], recommended: true },
+                Lane { directions: vec![KeepRight], recommended: true },
+            ]
+        );
+
+        let (step, through) = guidance(&fork, 0, 1);
+        assert_eq!(step.unwrap().turn, Turn::KeepLeft);
+        assert_eq!(
+            through,
+            [
+                Lane { directions: vec![Straight], recommended: true },
+                Lane { directions: vec![Straight, KeepRight], recommended: true },
+                Lane { directions: vec![KeepRight], recommended: false },
+            ]
+        );
+
+        // Parallel exits still need distinct arrows, even though their final headings are the same.
+        fork.nodes[2].direction = [0.0, 1.0];
+        assert_eq!(guidance(&fork, 0, 2).1[1].directions, [KeepLeft, KeepRight]);
     }
 
     #[test]

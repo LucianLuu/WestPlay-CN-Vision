@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 function Glyph({ size, children, label }: { size: number; children: ReactNode; label?: string }) {
   return (
     <svg
+      data-cabin-icon
       width={size}
       height={size}
       viewBox="0 0 24 24"
@@ -26,7 +27,7 @@ type Size = { size?: number }
 /** The app's mark: a red disc, a ring and a play sign (drawn here, not YouTube's file). */
 export function MarkGlyph({ size = 30 }: Size) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+    <svg data-cabin-icon width={size} height={size} viewBox="0 0 24 24" aria-hidden>
       <circle cx="12" cy="12" r="11" fill="#ff0033" />
       <circle cx="12" cy="12" r="6" fill="none" stroke="#fff" strokeWidth="1.2" />
       <path d="M10.4 9.3 15 12l-4.6 2.7z" fill="#fff" />

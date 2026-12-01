@@ -19,11 +19,12 @@ import { useWordsOver } from '../music/contrast'
 import { lineAt, type Words } from './lyrics'
 import {
   currentTrack,
-  cycleRepeat,
+  cyclePlayMode,
   jumpTo,
   openSongAlbum,
   openSongArtist,
   type Playback,
+  playMode,
   playOrPause,
   positionOf,
   seek,
@@ -31,7 +32,6 @@ import {
   skip,
   type Song,
   toggleLiked,
-  toggleShuffle,
   useNetease,
   useWords,
 } from './netease'
@@ -256,15 +256,7 @@ export function NowPlaying() {
         {playback.sound === 'unplayable' ? <NoRight song={track} /> : <Progress playback={playback} />}
         <div className="ne-now-row">
           <div className="ne-controls">
-            <button
-              type="button"
-              className={playback.shuffle ? 'ne-control on' : 'ne-control'}
-              aria-label={WORDS.shuffle}
-              aria-pressed={playback.shuffle}
-              onClick={toggleShuffle}
-            >
-              <ShuffleGlyph />
-            </button>
+            <ModeButton playback={playback} />
             <button type="button" className="ne-control big" aria-label={WORDS.previous} onClick={() => skip(-1)}>
               <PreviousGlyph />
             </button>
@@ -278,15 +270,6 @@ export function NowPlaying() {
             </button>
             <button type="button" className="ne-control big" aria-label={WORDS.next} onClick={() => skip(1)}>
               <NextGlyph />
-            </button>
-            <button
-              type="button"
-              className={playback.repeat !== 'off' ? 'ne-control on' : 'ne-control'}
-              aria-label={WORDS.repeat}
-              aria-pressed={playback.repeat !== 'off'}
-              onClick={cycleRepeat}
-            >
-              <RepeatGlyph one={playback.repeat === 'one'} />
             </button>
           </div>
           {/* Beside the controls, at their right: short enough not to take the row (owner 2026-11-20). */}
@@ -317,6 +300,26 @@ function LikeButton({ song }: { song: Song }) {
       onClick={() => void toggleLiked(song.id)}
     >
       <HeartGlyph on={liked} />
+    </button>
+  )
+}
+
+/**
+ * The one mode button: list order, shuffle or this song, cycled by press (the two separate shuffle and repeat
+ * buttons are merged into this one, sitting where the shuffle button used to be).
+ */
+function ModeButton({ playback }: { playback: Playback }) {
+  const mode = playMode(playback)
+  const label = mode === 'shuffle' ? WORDS.shuffle : mode === 'one' ? WORDS.modeOne : WORDS.modeList
+  return (
+    <button
+      type="button"
+      className={mode === 'list' ? 'ne-control' : 'ne-control on'}
+      aria-label={label}
+      aria-pressed={mode !== 'list'}
+      onClick={cyclePlayMode}
+    >
+      {mode === 'shuffle' ? <ShuffleGlyph /> : <RepeatGlyph one={mode === 'one'} />}
     </button>
   )
 }

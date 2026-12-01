@@ -27,10 +27,12 @@ USER_AGENT = (
 )
 
 # What a desktop web client sends before anyone signs in. Without a device id the service is more
-# likely to refuse, so these are always sent.
+# likely to refuse, so these are always sent. The client version stays old on purpose: a recent
+# `appver` (8.9.x) trips the write-side risk control and answers favorite writes with code 524
+# ("当前环境异常"), while 2.9.7 passes the same signed-in session (owner 2026-12-01).
 GUEST_COOKIES = {
     "os": "pc",
-    "appver": "8.9.75",
+    "appver": "2.9.7",
     "osver": "Microsoft-Windows-10",
     "channel": "netease",
 }
@@ -95,6 +97,21 @@ class Client:
     def jar_cookies(self) -> str:
         """Everything the jar holds, as a `Cookie` header's text."""
         return "; ".join(f"{c.name}={c.value}" for c in self.jar)
+
+    def _csrf(self) -> str:
+        """The `__csrf` cookie a write endpoint checks against the body's `csrf_token`; empty if the session has none.
+
+        The service rejects writes whose token doesn't match the cookie. Sending an empty token lit the heart
+        on the page but never added the song to 我喜欢的音乐 (owner 2026-12-01).
+        """
+        pairs: dict[str, str] = {}
+        for source in (self.cookie, self.jar_cookies()):
+            for part in source.split(";"):
+                part = part.strip()
+                if "=" in part:
+                    name, value = part.split("=", 1)
+                    pairs[name.strip()] = value.strip()
+        return pairs.get("__csrf", "")
 
     def cookie_for_account(self) -> str:
         """The account's cookie as this session holds it: the jar's token-bearing entries, or empty.
@@ -240,20 +257,18 @@ class Client:
     def set_liked(self, uid: int, song_id: int, liked: bool) -> dict:
         """Adds `song_id` to 我喜欢的音乐 (or takes it out), as the app's own heart does.
 
-        The service takes the whole list of ids to add or remove (`trackIds`, a JSON array of strings), and
-        `op` says which way. An account with no 我喜欢的音乐 can't be liked into: that's answered, not raised.
+        The web client's heart calls the radio-like endpoint, not the playlist editor: the service
+        picks the loved playlist itself and returns its id. The playlist editor endpoint
+        (`/weapi/playlist/manipulate/tracks`) is refused by the write-side risk control here.
         """
-        loved = self.loved_playlist(uid)
-        if not loved:
-            return {"ok": False, "reason": "no-loved-playlist"}
         self.call(
-            "/weapi/playlist/manipulate/tracks",
+            "/weapi/radio/like",
             {
-                "op": "add" if liked else "del",
-                "pid": str(loved),
-                "trackIds": json.dumps([str(song_id)], separators=(",", ":")),
-                "imme": "true",
-                "csrf_token": "",
+                "alg": "itembased",
+                "trackId": str(song_id),
+                "like": liked,
+                "time": "3",
+                "csrf_token": self._csrf(),
             },
         )
         return {"ok": True, "liked": liked}

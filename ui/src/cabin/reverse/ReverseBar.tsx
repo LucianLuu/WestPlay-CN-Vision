@@ -95,7 +95,7 @@ function menuName(layout: ReverseLayout, text: Strings): string {
 /** A cog, for the settings button. */
 function GearGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M19.4 12.9c.06-.3.1-.6.1-.9s-.04-.6-.1-.9l2-1.5-2-3.4-2.3.9a7.3 7.3 0 0 0-1.6-.9L15.1 4h-4l-.4 2.2a7.3 7.3 0 0 0-1.6.9l-2.3-.9-2 3.4 2 1.5c-.06.3-.1.6-.1.9s.04.6.1.9l-2 1.5 2 3.4 2.3-.9c.5.4 1 .7 1.6.9l.4 2.2h4l.4-2.2c.6-.2 1.1-.5 1.6-.9l2.3.9 2-3.4Z" />
       <circle cx="12" cy="12" r="2.6" />
     </svg>
@@ -105,7 +105,7 @@ function GearGlyph() {
 /** The tick beside the layout chosen. */
 function CheckGlyph() {
   return (
-    <svg className="rev-menu-check" viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon className="rev-menu-check" viewBox="0 0 24 24" aria-hidden="true">
       <path d="m5 12.5 4.5 4.5L19 7" />
     </svg>
   )

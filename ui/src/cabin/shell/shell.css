@@ -50,6 +50,7 @@
   --sidebar-scale: 1.24;
   /* 3.0: 138 x 0.9 x 0.75 = 93.15 px（owner 2026-11-23：和 3.0 对齐） */
   --sidebar-width: calc(118px + 89px * (var(--sidebar-scale) - 1));
+  --sidebar-width: max(calc(118px + 89px * (var(--sidebar-scale) - 1)), calc(74px * var(--sidebar-icon-scale, 1)));
   --content-left: calc(var(--edge) + var(--sidebar-width) + var(--tile-gap));
   /* The gap between panels (the sidebar and the screens, the map and the widgets, widget and widget), the margin's
      (owner 2026-11-03). */
@@ -365,7 +366,8 @@ body,
      sidebar's closer (--screen-button-gap), where the apps in its middle would otherwise reach the truck. */
   --sidebar-button-gap: var(--screen-button-gap, 36px);
   /* The buttons' symbols' size, against their first: the screen's button size (--sidebar-button-scale). */
-  --sidebar-symbols: var(--sidebar-button-scale, 1);
+  --sidebar-symbols: calc(var(--sidebar-button-scale, 1) * var(--icon-scale, 1));
+  --recent-size: calc(74px * var(--sidebar-icon-scale, 1));
   --sidebar-button-height: calc(24px * var(--sidebar-symbols) + var(--sidebar-button-gap));
   /* The clock this far from the top. */
   /* 3.0: home-bottom - .23 x clock = 30.7 - .23 x 29.6 = 23.9px */
@@ -399,8 +401,13 @@ body,
 
 .recent {
   display: flex;
+  width: var(--recent-size);
   flex-direction: column;
   gap: var(--sidebar-app-gap);
+}
+
+.recent:not(:empty) {
+  margin-block: var(--sidebar-app-gap);
 }
 
 /* Like CarPlay, the app on screen isn't boxed: it's simply the top one (navigation puts it there). Pressing an
@@ -427,8 +434,8 @@ body,
 
 .recent img {
   display: block;
-  width: calc(74px * var(--sidebar-icon-scale, 1));
-  height: calc(74px * var(--sidebar-icon-scale, 1));
+  width: var(--recent-size);
+  height: var(--recent-size);
   filter: var(--shadow-icon);
 }
 
@@ -555,7 +562,7 @@ body,
   .screen-corners {
     --panel-radius: var(--sidebar-radius);
     /* 96 units at a Text Size of 1, its clock (26 units) 68 of them. */
-    --sidebar-width: calc(96px + 68px * (var(--sidebar-scale) - 1));
+    --sidebar-width: max(calc(96px + 68px * (var(--sidebar-scale) - 1)), calc(54px * var(--sidebar-icon-scale, 1)));
     --sidebar-radius: calc(var(--sidebar-width) * 0.45);
     --content-left: calc(var(--edge) + var(--sidebar-width) + var(--tile-gap));
     /* The keyboard about two thirds as tall, a narrower margin round it (keyboard.css: its corners still follow
@@ -571,7 +578,8 @@ body,
     --sidebar-app-gap: var(--screen-app-gap, 10px);
     --sidebar-home-bottom: var(--screen-home-bottom, 31.67px);
     --sidebar-button-gap: var(--screen-button-gap, 18px);
-    --sidebar-symbols: calc(var(--sidebar-button-scale, 1) * 54 / 74);
+    --sidebar-symbols: calc(var(--sidebar-button-scale, 1) * var(--icon-scale, 1) * 54 / 74);
+    --recent-size: calc(54px * var(--sidebar-icon-scale, 1));
     --sidebar-button-height: calc(24px * var(--sidebar-symbols) + var(--sidebar-button-gap));
     --sidebar-top: 22px;
   }
@@ -583,11 +591,6 @@ body,
   .signal {
     margin-top: 2px;
     font-size: calc(18px * var(--sidebar-scale));
-  }
-
-  .recent img {
-    width: calc(54px * var(--sidebar-icon-scale, 1));
-    height: calc(54px * var(--sidebar-icon-scale, 1));
   }
 
   .recent button {

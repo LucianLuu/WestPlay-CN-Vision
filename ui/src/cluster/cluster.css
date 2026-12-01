@@ -125,6 +125,21 @@ body,
   color: rgba(150, 180, 220, 0.55);
 }
 
+/* The cruise control's speed, under the number, its unit and SPEED, inside the ring (owner 2026-12-01: 「ACC 速度
+   显示改到速度数字下面 / 放大点放到 SPEED 字样下面」; it used to sit in the lamps' row, at the right). */
+.dial .value .course {
+  margin-top: 9px;
+  padding: 6px 18px;
+  font-size: 21px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  border-radius: 999px;
+  color: #cfe9ff;
+  background: rgba(84, 199, 255, 0.16);
+  border: 1px solid rgba(84, 199, 255, 0.4);
+  font-variant-numeric: tabular-nums;
+}
+
 /* What gear it's in: small, under the speed's ring. */
 .gear {
   box-sizing: border-box;
@@ -162,11 +177,13 @@ body,
   padding: 4px 0 6px;
 }
 
+/* The status row: the limit the route knows and the lamps, centred as one in the middle's width (owner
+   2026-12-01: 「状态显示整体重新居中」; the cruise control's speed has gone under the speed itself). */
 .top {
   align-self: stretch;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 12px;
   min-height: 58px;
 }
@@ -176,13 +193,13 @@ body,
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 2px 12px;
+  padding: 2px 10px;
   border-radius: 999px;
 }
 
 .lamp {
-  width: 51px;
-  height: 51px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -194,6 +211,15 @@ body,
 .lamp.on {
   opacity: 1;
   filter: drop-shadow(0 0 6px rgba(116, 227, 161, 0.5));
+}
+
+/* The parking brake's own lamp, red like the truck's (owner 2026-12-01: the (P) beside the others). */
+.lamp.brake {
+  color: #ff5f5f;
+}
+
+.lamp.brake.on {
+  filter: drop-shadow(0 0 8px rgba(255, 95, 95, 0.6));
 }
 
 .lamp svg {
@@ -213,16 +239,6 @@ body,
   background: rgba(255, 96, 96, 0.16);
   border: 1px solid rgba(255, 96, 96, 0.55);
   font-variant-numeric: tabular-nums;
-}
-
-.chip {
-  padding: 9px 18px;
-  font-size: 23px;
-  line-height: 1;
-  border-radius: 999px;
-  color: rgba(226, 238, 255, 0.85);
-  background: rgba(84, 199, 255, 0.13);
-  border: 1px solid rgba(84, 199, 255, 0.35);
 }
 
 /* The song, in the trip's own row at its right (same height as the truck's numbers), its words giving way
@@ -387,7 +403,9 @@ body,
 
 /* The song Now Playing, big, where the map sits while the cluster's own key (I) has it shown there instead: the
    cover over the name and who it's by, stacked and centred, filling the middle alone — the turn ahead goes to the
-   trip's row's card (`Card`, the map's place traded for the song's, owner 2026-11-29). */
+   trip's row's card (`Card`, the map's place traded for the song's, owner 2026-11-29). It's drawn straight on the
+   page, no box of its own: no border, no panel under it (owner 2026-12-01: 「歌曲显示下面有个矩形框，把那个框去掉」).
+   Still the same size and place, so the cover and the words don't move. */
 .now {
   position: absolute;
   left: 50%;
@@ -403,12 +421,6 @@ body,
   justify-content: center;
   gap: 14px;
   padding: 16px 40px;
-  border-radius: 22px;
-  border: 1px solid rgba(120, 170, 220, 0.16);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(84, 199, 255, 0.13), rgba(10, 18, 32, 0.92) 62%),
-    #0a1220;
 }
 
 .now-cover {
@@ -568,12 +580,14 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* The numbers packed to the left, right after the tank. */
+/* The numbers, larger and centred between the tank and the song's card (owner 2026-12-01: 「字体放大点…在油量和播放
+   条之间居中」). */
 .rows {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: flex;
-  justify-content: flex-start;
-  gap: 44px;
+  justify-content: center;
+  gap: 28px;
+  min-width: 0;
 }
 
 .rows > div {
@@ -584,13 +598,13 @@ body,
 }
 
 .rows span {
-  font-size: 14px;
+  font-size: 15px;
   letter-spacing: 0.08em;
   color: rgba(160, 190, 225, 0.6);
 }
 
 .rows strong {
-  font-size: 23px;
+  font-size: 26px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

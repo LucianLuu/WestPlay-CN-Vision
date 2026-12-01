@@ -577,8 +577,7 @@ impl OffscreenWebView {
             settings.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
         }
 
-        let page_messages = Rc::new(RefCell::new(Vec::new()));
-        let queue = page_messages.clone();
+        let page_messages = Rc::new(RefCell::new(Vec::new()));        let queue = page_messages.clone();
         let handler = WebMessageReceivedEventHandler::create(Box::new(move |_webview, args| {
             if let Some(args) = args {
                 let mut message = PWSTR::null();
@@ -618,7 +617,8 @@ impl OffscreenWebView {
         // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to the handler.
         unsafe { webview.add_ProcessFailed(&handler, &mut token)? };
 
-        Ok(Self { environment, root, host, composition, controller, webview, page_messages, failure, frames, version })
+        let view = Self { environment, root, host, composition, controller, webview, page_messages, failure, frames, version };
+        Ok(view)
     }
 
     /// The worst WebView2 process failure since the last call, if any.
@@ -958,8 +958,24 @@ impl OffscreenWebView {
     }
 
     /// Whether the WebView shows on the stage (hidden, its page runs on: a video still plays its sound).
+    ///
+    /// **Only the visual**: a hidden page keeps drawing (`set_drawn` is *not* called here). 3.0.3+5 held every
+    /// hidden page's WebView too, and QQ Music's page — hidden from its start, since the cab page draws its
+    /// player — went silent (`[qq music] no stream (result 104003)`, then the CDN refusing every fresh `vkey`).
+    /// Whether the hold caused it or the account's session did can't be told apart from one machine, so the hold
+    /// is the caller's (`OffscreenWebView::set_drawn`) and only pages that are neither on the stage nor playing
+    /// anything take it (the cluster page, `lib.rs`).
     pub fn show(&self, shown: bool) -> windows::core::Result<()> {
         self.root.SetIsVisible(shown)
+    }
+
+    /// Lets the page draw, or holds it: held, WebView2 makes no frames of it at all, and the page is told it's
+    /// out of sight (its `requestAnimationFrame` loop stops, its timers slow). For a page that has to keep running
+    /// unseen — a video whose sound the player listens to, a player left on while the maps show — see
+    /// [`OffscreenWebView::show`]: it is not held, and its sound carries on as it did.
+    pub fn set_drawn(&self, drawn: bool) -> windows::core::Result<()> {
+        // SAFETY: the controller was made with this WebView and lives as long as it; a plain value.
+        unsafe { self.controller.SetIsVisible(drawn) }
     }
 
     /// Mutes the WebView's sound where it leaves for the PC's speakers (its page still makes it: what the
@@ -1291,7 +1307,26 @@ pub fn invalid_state(error: &Error) -> bool {
 fn create_environment(user_data: &Path, autoplay: bool) -> Result<ICoreWebView2Environment, Error> {
     let options = CoreWebView2EnvironmentOptions::default();
     // Chromium throttles or stops rendering for hidden or occluded windows; ours is never shown.
-    let mut arguments = "--disable-features=CalculateNativeWinOcclusion --disable-background-timer-throttling \
+    //
+    // 2026-11-30：一位玩家的车机白板在 B 站视频开播约 20 秒后冻住，宿主日志连续 45 秒
+    // `0 frames a second sent (0 captured …)`，而页面自己仍画 165 帧、视频进度 1:1 在走。抓帧走的是
+    // `CreateFromVisual`（capture.rs），Chromium 一旦把视频提升成 DComp 叠加层，这个视觉就不再产出新帧，
+    // 抓取回调一次都不来。
+    //
+    // 3.0.3+2 先把它写进 `--disable-features=…,DirectCompositionVideoOverlays`，玩家跑完仍是
+    // `0 captured, 0 woke`：Chromium 没有这个 feature，写了等于没写。3.0.3+3 换成真开关
+    // `--disable-direct-composition-video-overlays`，同一个玩家跑完还是 `0 captured, 0 woke`，视频开播前
+    // 也只有 7 帧/秒（页面 159）。
+    //
+    // 2026-11-30 晚：那台机器是 RTX 4080 + AMD 核显（9800X3D）的双显卡，显示器接在 4080 上。Chromium 的
+    // GPU 进程默认跟着系统“节能”偏好走，落在核显上，于是这一页每一帧都得从核显拷到 4080 上合成：平时就只有
+    // 7 帧/秒，视频一进来（1080p 大纹理）这件拷贝直接垮掉，抓帧一次都不回调。开发机只有一块显卡，复现不了。
+    // `--force-high-performance-gpu`（gpu_switches.cc）让 Chromium 自己按高性能挑显卡（DXGI 的 preference），
+    // 和宿主合成用同一块，不用再跨显卡拷。单显卡机器上等于没写。
+    let mut arguments = "--disable-features=CalculateNativeWinOcclusion \
+                         --disable-direct-composition-video-overlays \
+                         --force-high-performance-gpu \
+                         --disable-background-timer-throttling \
                          --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
         .to_string();
     if autoplay {

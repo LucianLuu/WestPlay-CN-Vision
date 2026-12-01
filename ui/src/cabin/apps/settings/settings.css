@@ -605,6 +605,49 @@
   padding: 18px 28px;
 }
 
+.icon-size-preview {
+  display: grid;
+  place-items: center;
+  grid-template-rows: 132px auto;
+  gap: 6px;
+}
+
+.icon-size-preview img {
+  width: calc(84px * var(--icon-scale, 1));
+  aspect-ratio: 1;
+}
+
+.icon-size-value,
+.icon-size-default {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-size-value {
+  font-size: calc(24px * var(--text-scale, 1));
+}
+
+.text-size-row.with-caption {
+  padding-bottom: calc(18px + 22px * var(--text-scale, 1));
+}
+
+.text-size-row.with-caption > span {
+  min-width: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-size-default {
+  position: absolute;
+  top: calc(50% + 25px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: calc(18px * var(--text-scale, 1));
+  color: var(--apple-label-secondary);
+}
+
 .text-size-a {
   flex: none;
   font-weight: 500;

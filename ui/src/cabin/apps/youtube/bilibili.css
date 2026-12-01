@@ -2063,3 +2063,41 @@
 .youtube-app.bilibili-app.bili-dark .bili-season-cover {
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* --- 我的收藏: the tabs row with a small pink "play all" on its right ------------------------------ */
+
+.youtube-app.bilibili-app .bili-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.youtube-app.bilibili-app .bili-tabs-row .bili-tabs {
+  margin-right: auto;
+}
+
+/* The small pink "play all" pill, beside the tabs (no side rail). */
+.youtube-app.bilibili-app .bili-fav-play-all {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bili-pink);
+  color: #ffffff;
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 600;
+}
+
+.youtube-app.bilibili-app .bili-fav-play-all svg {
+  width: 18px;
+  height: 18px;
+}
+
+.youtube-app.bilibili-app .bili-fav-play-all:disabled {
+  background: var(--bili-line);
+  color: var(--bili-sub);
+}

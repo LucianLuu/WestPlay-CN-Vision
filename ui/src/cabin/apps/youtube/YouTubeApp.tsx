@@ -398,6 +398,13 @@ function BilibiliProfile() {
   const [profile, setProfile] = useState<YouTubeProfile | null>(null)
   const [status, setStatus] = useState<'loading' | 'done' | 'failed'>('loading')
   const [kind, setKind] = useState<'history' | 'favorites' | 'later'>('history')
+  // The favourited videos loaded so far: the "play all" queue.
+  const [favorites, setFavorites] = useState<YouTubeVideo[]>([])
+  const [favMore, setFavMore] = useState<string | null>(null)
+  useEffect(() => {
+    setFavorites([])
+    setFavMore(null)
+  }, [kind])
   useEffect(() => {
     if (!account?.signedIn) {
       setProfile(null)
@@ -429,10 +436,33 @@ function BilibiliProfile() {
     { id: 'later' as const, label: '稍后再看' },
   ]
   const avatar = profile?.avatar ?? account.avatar ?? null
+  // The favourites, as a queue: a pressed video plays in it so the list carries on after it.
+  const favQueue = (videos: YouTubeVideo[]) => ({
+    playlist: 'favorites',
+    title: '我的收藏',
+    videos,
+    more: favMore,
+  })
+  const playFav = (video: YouTubeVideo) => {
+    play(video, true, favQueue(favorites))
+  }
+  const playAll = () => {
+    if (favorites.length > 0) playFav(favorites[0])
+  }
+  const collectFavorites = (answer: YouTubeAnswer) => {
+    setFavorites((before) => {
+      const seen = new Set(before.map((v) => v.video))
+      const added = (answer.videos ?? []).filter((v) => !seen.has(v.video))
+      return [...before, ...added]
+    })
+    setFavMore(answer.more ?? null)
+  }
   return (
     <VideoList
       key={kind}
       layout="grid"
+      onAnswer={kind === 'favorites' ? collectFavorites : undefined}
+      onPlay={kind === 'favorites' ? playFav : undefined}
       header={
         <>
           <div className="bili-me">
@@ -480,18 +510,31 @@ function BilibiliProfile() {
               )}
             </div>
             {status === 'failed' && <p className="bili-me-error">Bilibili 没有说清楚你的主页，下面的列表仍是它的。</p>}
-            <div className="bili-tabs">
-              {tabs.map((tab) => (
+            <div className="bili-tabs-row">
+              <div className="bili-tabs">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={kind === tab.id ? 'bili-tab on' : 'bili-tab'}
+                    aria-pressed={kind === tab.id}
+                    onClick={() => setKind(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              {kind === 'favorites' && (
                 <button
-                  key={tab.id}
                   type="button"
-                  className={kind === tab.id ? 'bili-tab on' : 'bili-tab'}
-                  aria-pressed={kind === tab.id}
-                  onClick={() => setKind(tab.id)}
+                  className="bili-fav-play-all"
+                  disabled={favorites.length === 0}
+                  onClick={playAll}
                 >
-                  {tab.label}
+                  <PlayGlyph />
+                  全部播放
                 </button>
-              ))}
+              )}
             </div>
           </div>
         </>

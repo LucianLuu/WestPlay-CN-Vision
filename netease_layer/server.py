@@ -296,6 +296,17 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return default
 
+        def boolean(name: str, default: bool = True) -> bool:
+            """A JSON body's real `true`/`false`, or a query string's words. `str(True)` is `"True"`, which the
+            old string check missed, so every heart press was read as the opposite way round (owner 2026-12-01).
+            """
+            value = body.get(name)
+            if isinstance(value, bool):
+                return value
+            if value is None:
+                return default
+            return str(value).strip().lower() in ("true", "1", "yes", "on")
+
         try:
             path = parsed.path
             if path == "/api/health":
@@ -347,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(_answer_liked())
             if path == "/api/mine/like":
                 # 收藏 a song (or take it back): the account's own heart, adding it to 我喜欢的音乐.
-                return self._send(_set_liked(number("id"), one("liked", "true") in ("true", "1", "yes")))
+                return self._send(_set_liked(number("id"), boolean("liked", True)))
             if path == "/api/signin/start":
                 return self._send(_begin_sign_in())
             if path == "/api/signin/poll":

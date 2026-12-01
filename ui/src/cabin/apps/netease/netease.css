@@ -204,6 +204,10 @@
   color: var(--ne-red);
 }
 
+.ne-app .ne-icon:disabled {
+  opacity: 0.4;
+}
+
 .ne-app .ne-toggle.on::after {
   content: '';
   position: absolute;
@@ -960,6 +964,12 @@
   gap: 7px;
 }
 
+/* The refresh button at the header's right: re-reads the playlist so songs added elsewhere show up. */
+.ne-app .ne-header-refresh {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
 .ne-app .ne-header-kind {
   font-size: var(--ne-type-small);
   font-weight: 600;
@@ -1364,6 +1374,8 @@
   justify-content: center;
   gap: 26px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .ne-app .ne-now-foot {
@@ -1400,6 +1412,7 @@
 .ne-app .ne-now-text {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   /* Centred, as QQ Music's `.music-info` is: the name, the artist and the album stack in the middle of
@@ -1407,6 +1420,13 @@
   align-items: center;
   text-align: center;
   gap: 6px;
+}
+
+/* Every line keeps the column's width: in a centered flex column a child otherwise shrinks to its whole
+   unwrapped content, so a long artist string spilled sideways over the cover (owner 2026-12-01). */
+.ne-app .ne-now-text > * {
+  width: 100%;
+  min-width: 0;
 }
 
 /* The song's name: Now Playing's one big thing. */
@@ -1420,6 +1440,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: anywhere;
   animation: ne-name-in 0.35s var(--ne-ease);
 }
 
@@ -1434,6 +1455,11 @@
   font-size: calc(32px * var(--text-scale, 1));
   font-weight: 600;
   color: var(--ne-ink-dim);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .ne-app .ne-now-artists button {
@@ -1450,6 +1476,11 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: rgb(255 255 255 / 0.28);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 /* The time: a red bar on a pale track, its knob; the times under it. */
@@ -1544,6 +1575,10 @@
   color: var(--ne-red);
 }
 
+.ne-app .ne-control:disabled {
+  opacity: 0.4;
+}
+
 .ne-app .ne-control.on::after {
   content: '';
   position: absolute;
@@ -1614,6 +1649,10 @@
 
   .ne-app .ne-now-side {
     gap: 10px;
+  }
+
+  .ne-app .ne-controls {
+    gap: 22px;
   }
 
   .ne-app .ne-now-name {

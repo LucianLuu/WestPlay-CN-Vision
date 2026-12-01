@@ -182,6 +182,26 @@ pub struct WebLogins {
     asked: [Cell<bool>; 3],
     /// The cookie string the sign-in window's page sent when it said it's signed in, last one per site.
     last_cookies: [RefCell<Option<String>>; 3],
+    /// When a half session was first seen and how many times it's been looked at since: the window is
+    /// held open a moment (at most [`HALF_SESSION_WAIT`]) to let the account's own cookies land.
+    settled: [Cell<Option<(std::time::Instant, u8)>>; 3],
+}
+
+/// How long a window whose captured cookies are half a login is held open for a second look.
+const HALF_SESSION_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// Whether a captured string carries QQ Music's own account cookies: without `uin` the site reads the
+/// session as nobody, however many of its keys came along (`GetLoginUserInfo` 1000, `AddSonglist` 500026
+/// — the half session of 2026-12-01).
+fn has_account_cookie(cookies: &str) -> bool {
+    let has = |name: &str| {
+        cookies.split(';').any(|pair| {
+            pair.trim()
+                .split_once('=')
+                .is_some_and(|(key, value)| key.trim() == name && !value.trim().is_empty())
+        })
+    };
+    has("uin") && (has("qm_keyst") || has("qqmusic_key"))
 }
 
 impl WebLogins {
@@ -194,6 +214,7 @@ impl WebLogins {
             signed_in: Default::default(),
             asked: Default::default(),
             last_cookies: Default::default(),
+            settled: Default::default(),
         }
     }
 
@@ -233,6 +254,7 @@ impl WebLogins {
         match SignInWindow::open(&environment, site) {
             Ok(window) => {
                 self.signing_out[index].set(out);
+                self.settled[index].set(None);
                 *self.windows[index].borrow_mut() = Some(window);
                 log!("[{}] {} window open: {}", which.id(), if out { "sign-out" } else { "sign-in" }, site.sign_in);
             }
@@ -253,6 +275,30 @@ impl WebLogins {
             }
             // Take the page's cookie string before the window goes away.
             let cookies = self.windows[index].borrow().as_ref().and_then(SignInWindow::take_cookies);
+            // QQ Music's own account cookies land a beat after the page that says it's signed in: a
+            // capture taken right then is half a login, and the site reads such a session as nobody.
+            // Look again for a moment instead of signing in as a half (or closing the window on one).
+            if progress == Progress::SignedIn
+                && which == Site::QqMusic
+                && cookies.as_deref().is_some_and(|one| !has_account_cookie(one))
+            {
+                let now = std::time::Instant::now();
+                match self.settled[index].get() {
+                    None => {
+                        self.settled[index].set(Some((now, 0)));
+                        continue;
+                    }
+                    Some((at, looked)) if at.elapsed() < HALF_SESSION_WAIT && looked < 60 => {
+                        self.settled[index].set(Some((at, looked + 1)));
+                        continue;
+                    }
+                    Some(_) => log!(
+                        "[{}] signed in on half a session: its account's own cookies ({}) never came",
+                        which.id(),
+                        cookies.as_deref().map_or("none".to_owned(), |one| format!("{} chars", one.len()))
+                    ),
+                }
+            }
             self.windows[index].borrow_mut().take();
             let out = self.signing_out[index].replace(false);
             let done_with = match (progress, out) {

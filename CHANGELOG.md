@@ -3,6 +3,228 @@
 What changed in each release of WestPlay. The newest release's notes are what the app shows when it offers the
 update.
 
+## 3.0.4 (2026-12-01)
+
+### 修复
+
+- **网易云与 QQ 音乐的收藏按钮无效**：点了不亮也不进「我喜欢的音乐」，两家的收藏/取消收藏现在都照各自接口走，图标随之亮灭。
+- **QQ 音乐已登录却提示未登录**：播放器没在跑时读的是留存的会话，现在按留存的会话判登录状态，账号页与应用里不再误报。
+- **网易云全屏播放页歌名和歌词重叠**：全屏页的歌名、歌手与歌词分行排布，长歌名不再压到歌词上。
+- **Vision Dash 斯堪尼亚 S 仪表挡位多一挡**：游戏给的 `displayedGear` 在 S/R 上比卡车自己的仪表多一挡（我们的 6 对车上的 5），
+  `ui/src/cabin/cluster/ClusterFeed.tsx` 的 `gearOf` 现在对 `scania.s_*` / `scania.r_*` 一律减一（1 挡仍是 1，0 是 N，负数是 R）。
+
+### 更新
+
+- **网易云新增心动模式与歌单刷新按钮**：心动模式按「我喜欢的音乐」与相近新歌混合挑下一首（`ui/src/cabin/apps/netease/netease.ts`），
+  歌单一页多出刷新按钮。
+- **网易云随机播放与列表循环按钮二合一**：两种播放模式收在一个按钮里切换，控制条少一格。
+- **B 站收藏新增播放全部**：收藏页可以直接连着播（`ui/src/cabin/apps/youtube`）。
+- **Vision Dash 新增驻车制动指示灯并调整部分仪表 UI**：仪表盘状态行多出红色 `(P)` 灯（读 `parkingBrake`），
+  ACC 速度放大后挪到 SPEED 字样下面，续航/里程/气压/尿素那组放大并在油量条与播放条之间居中，
+  中间的歌曲不再有背后的矩形面板（`ui/src/cluster/main.tsx`、`cluster.css`）。
+
+## 3.0.3+17 (2026-12-01)
+
+### 修复
+
+- **账号页把「酷狗音乐」和「Apple Music」加回来了**：3.0 官方面板的账号页只有 YouTube / Spotify / Apple Music，我们换成
+  Bilibili / 网易云 / QQ 音乐时把后两项挤掉了。现在 `ui/vendor-300/panel-patches.json` 的注入里补上这两个服务：
+  `kugou_sign_in` / `kugou_sign_out` / `kugou_check` 与 `apple_music_*` 的 host 命令本来就在，状态读
+  `kugouSignedIn`、`appleMusicSignedIn`，顺序 `Bilibili, 网易云音乐, QQ 音乐, 酷狗音乐, Apple Music`，侧栏「账号」的摘要一起列。
+- **斯堪尼亚 S / R 的数字仪表挡位多一挡**：游戏给的 `displayedGear` 在这两台上比卡车自己的仪表多一挡（我们的 6 对车上的 5），
+  原来只在 `displayedGear` 为 0、退回齿轮箱号时才减一。现在 `gearOf` 对 `scania.s_*` / `scania.r_*` 无论用哪个值都减一
+  （1 挡仍是 1，0 是 N，负数是 R）。
+
+### 优化
+
+- **ACC 速度显示放大并挪到 SPEED 字样下面**（`ui/src/cluster/main.tsx` 的 `Dial`）：字号 16→21，内边距 6/18，
+  顺序改为数字 → km/h → SPEED → `ACC 96` 药丸，仍在环内。
+## 3.0.3+16 (2026-12-01)
+
+### 修复
+
+- **卡片页地图全屏（`map-grown`）时左上角重新出现转向卡片**：转向卡片原本只在 `interactive` 的地图 App 页挂载
+  （`ui/src/cabin/dashboard/MapView.tsx`），卡片页的地图全屏只是把右侧组件列滑走；现在它总是挂载，卡片页里由
+  `maps.css` 的 `.dashboard .guidance-banner` 贴到地图左上角 22px、只在右侧组件列不在时显示（`has-widgets:not(.map-grown)`
+  隐藏），与地图 App 页的横幅位置一致。
+- **带车道箭头的转向卡片改回原版圆角矩形尺寸**：PR #12 为了塞车道条把卡片撑成了长条 —— 地图横幅的
+  `min-inline-size: min(324px, …)`、卡片页 `guidance-has-lanes` 的 `flex: 0 0 auto`、`padding: 13px clamp(…5cqw…)`、
+  放大的距离 / 指令字号与 36px 车道格全部去掉（`maps.css`、`dashboard.css`），车道条回到卡片自身宽度内，圆角与内边距
+  回到 `.widget` 的 18/24。
+
+### 优化
+
+- **数字仪表盘的 ACC 速度移到速度数字下面**（`ui/src/cluster/main.tsx` 的 `Dial` 新增 `note`）：原来是状态行右侧的
+  `CC` 药丸，现在在环内 `km/h` 下方显示为 `ACC 96`，状态行不再被它挤偏。
+- **续航 / 里程 / 气压 / 尿素那组数字放大并居中**：字号 23→26（标签 14→15），`rows` 由左对齐改为 `flex: 1` 居中，
+  落在油量条与播放条之间（`ui/src/cluster/cluster.css`）。
+- **新增红色驻车制动状态**（`(P)`，参考仪表盘上的驻车制动指示灯）：`ClusterFeed` 写入 `parkingBrake`
+  （`telemetry.parkingBrake`），`Lamps` 末尾多一个红灯图标，与其它状态灯同一 9px 间距。
+- **状态行整体重新居中**：状态灯从 51px 收到 44px（多一个灯也要放得下），`.top` 由 `space-between` 改为 `center`，
+  限速牌与状态灯作为一组居中。
+## 3.0.3+15 (2026-12-01)
+
+### 优化
+
+- **合并 PR #11「图标大小设置」和 PR #12「路口车道推荐」**（作者 BoboCheese74）：车型自适应图标大小（`ui/src/cabin/state/iconSize.ts`、`ui/src/cabin/shell/iconSize.css`，界面图标加 `data-cabin-icon` 属性），导航路口车道推荐（车机地图车道条 `ui/src/cabin/maps/LaneStrip.tsx`、`routeArrow.ts`、`crates/mapdata` 的 junction / lane / prefab 解析、`crates/host/src/route.rs` 的车道选择）。
+- 车机地图在接近路口时按车道推荐该走哪一条，该走的高亮，其余变暗。
+
+### 修复
+
+- 合并时保住我们这一版：956 / 1440 屏幕布局、`MAN_TGX_PAGES`、侧栏 `recents` 槽位（PR 侧带的是 11-28 之前的旧值，直接用会把 MAN TGX 与 Volvo 9700 DD 的仪表盘设置冲回去）。
+- `crates/mapdata/src/sector.rs` 补上 `BusStop`（37）的解析与 `coach_destination` 字段，`crates/shared/src/route_feed.rs` 同步：PR 只带了其中一半，照原样套进来编译不过。
+
+## 3.0.3+14 (2026-12-01)
+
+### 修复
+
+- **「网页远程」开关和账号页改动找回来了** —— +13 盖回去的是 1,041,448 B 那一版面板，只有「选项」「优先显示在平板」，
+  没有「网页远程」。现在固定的是 1,047,791 B 那一版（`D:\WestPlay-dev\kugou-3001\tree\WestPlay-CN-Vision-3.0.1-源码\ui\dist`
+  里的 `companion-BB_QWF30.js`），「选项」侧栏、「优先显示在平板」、「网页远程」（`mobileWebUi`）和账号页那套文案都在。
+- `scripts/legacy-panel.mjs` 增加内容校验：产物里必须同时含「选项」「优先显示在平板」「网页远程」，缺一项就中止打包。
+
+## 3.0.3+13 (2026-12-01)
+
+### 修复
+
+- **主窗口回到「选项」那一套界面**：11-23 的 3.0 界面把侧栏压成 8 项、砍掉了「选项」和屏幕显示里的
+  「优先显示在平板」，`npm run build` 之后就直接生效，于是 +12 装出来和以前不一样。现在面板产物固定放在
+  `ui/legacy-panel/`，`build:release` 结束会自动盖回 `dist`（`scripts/legacy-panel.mjs` 会校验
+  `index.html` 指向 `companion-BB_QWF30.js`，指向不对就报错中断打包），再也不会被下次构建冲掉。
+- 车机（`cabin.html`/`cluster.html`）仍然用最新构建，网易云/B 站 +11 的改动不受影响。
+
+## 3.0.3+12 (2026-12-01)
+
+### 修复
+
+- **升级后主程序又变回旧版界面** —— 界面文件是新的，显示出来的却是上一版：WebView2 的磁盘缓存里还留着旧的
+  `index.html`，它指向的旧 `companion-*.js` 又从来没被安装器删掉，于是缓存和磁盘双双命中，新界面被压在底下。
+  现在主程序每版按 `index.html?v=<版本>` 取页面，车机 `cabin.html`/`cluster.html` 按文件时间戳取，缓存条目
+  必然换新；安装器在覆盖前先清掉 `ui` 目录和主程序的 WebView2 缓存（Cookie 不动，登录态不丢）。
+
+## 3.0.3+11 (2026-12-01)
+
+### 修复
+
+- **网易云的收藏按钮现在真的收藏** —— 之前那个心点亮了，歌却没进账号的「我喜欢的音乐」：写接口用的是歌单编辑器
+  （`/weapi/playlist/manipulate/tracks`），被风控挡下；`csrf_token` 还一直发空，服务端对不上 cookie 里的
+  `__csrf`。现在改走网页版自己的 `/weapi/radio/like`（`alg: itembased`、把 cookie 里的 `__csrf` 带上），
+  并把客户端版本压回 `appver 2.9.7` —— 新的 8.9.x 会被判"当前环境异常"（524）。层里那个布尔参数也改了：
+  `str(True)` 是 `"True"`，原来按字符串比 `"true"`，每一下心都读反了方向，所以点了是取消、再点是加回。
+- **网易云心动模式（我喜欢的音乐）** —— 页头多一个带心跳线的心：打开后下一首从「我喜欢的音乐」和新发现（每日推荐 +
+  当前歌手其他作品）各取一半，按歌手/专辑相近度挑，玩过的 12 首不连着重复；未登录时开关是灰的。
+- **网易云歌词和歌名叠在一起** —— 长歌手名在居中的 flex 列里撑成整行、压到封面上，歌名与歌词也没有行数上限。
+  现在每一行都锁在列宽内（`max-width: 100%`、`min-width: 0`、`overflow-wrap: anywhere`），歌词与歌名各限 2 行。
+- **网易云歌单页加「刷新歌单」** —— 页头右侧一个刷新按钮，重读这张歌单：在手机端或别处加的歌立刻出现，不用退出重进。
+- **网易云播放模式合成一个按钮** —— 原来"随机"和"循环"是两个键，现在一个键轮转列表 → 随机 → 单曲循环，
+  与网易云自己的控件一致。
+- **B 站「我的收藏」可以全部播放** —— 收藏列表成了播放队列：点任意一集就从它往后连着放，滚到底会继续取下一页；
+  标签行右侧多一个粉色的「全部播放」，空列表时是灰的。
+- **QQ 音乐暂停会把音频元素交给宿主** —— `westplayPauseOwn` 现在拿到的是当前那个 `<audio>`；两家的页面同时开着时，
+  暂停不再点到另一家的元素上。
+
+## 3.0.3+10 (2026-12-01)
+
+### 修复
+
+- **取消收藏后歌还留在「我喜欢」** —— 「我的」页只在首次打开时问一次账号的「我喜欢」，答案被缓存，取消收藏
+  只改了歌单本身，页面没有重问，于是刚被取出的歌还挂在列表最前面（截图上「欲泪海」就是）。现在点星会记一次
+  收藏变化，凡是显示账号「我喜欢」的页（「我的」页、以列表页打开的「我喜欢」）都在下一次显示时重问一遍，
+  取出的歌立刻消失、新收的歌立刻出现。页面侧的写现在也排成一队，「我喜欢」的读会等最后一次写落定再答
+  —— 否则刚收的歌会因为读抢在写前面而从列表里漏掉一拍。
+
+## 3.0.3+9 (2026-12-01)
+
+### 修复
+
+- **半份登录被当成已登录** —— 登录窗口的 cookie 是**一次性快照**（`take_cookies` 在窗口报“已登录”那一刻拍），
+  而 QQ 音乐的账号 cookie（`uin`、`qm_keyst`、`login_type`、`psrf_qqopenid`）比落地页晚一拍才到；拍到空档
+  就是半份串 —— 账号相关读接口靠 `euin`/`qqmusic_key` 还能用，站点自己的页面却全读作匿名，写接口一律
+  `500026`（+7/+8 都栽在这上面）。现在三处收口：① `take_cookies` 拍到缺 `uin`（或 `qm_keyst`）的串，窗口
+  多留 1.5 s 再看一眼；② `apply_cookies` 见到缺 `uin`/`qm_keyst`/`login_type`/`psrf_qqopenid` 的串，日志明
+  说是半份登录；③ 页面拿到凭据后问站点一次（`SongFavRead`），站点回 `1000`（匿名）或 `500026`（不许写）
+  就把“已登录”收回，让面板提示重新登录，而不是亮着一个假登录。
+
+## 3.0.3+8 (2026-12-01)
+
+### 修复
+
+- **QQ 音乐那颗星现在真的收进账号** —— +7 只做到"读账号的「我喜欢」+ 本机记录"，点星并没有进账号；
+  +7 认定写不进（`500026`）是错的，那是页面手里只有半份登录（`uin`、`qm_keyst` 不在 cookie 串里，站
+  点连自己的页面都当匿名）。重新扫码登录、完整凭据落进页面 jar 后，站点自己的两个接口未签名也照收：
+  `music.musicasset.SongFavRead / IsSongFanByMid` 读（`m_fan`），`music.musicasset.PlaylistDetailWrite
+  / AddSonglist`（`dirId` 201）写 —— 实测 code 0、`m_fan` 变 true、刷新后仍在，取消走 `DelSonglist`。
+  星标现在按歌曲问一次站点即亮（不再预读 559 首），点一下直接写账号。万一这份请求被拒，会退到站点自
+  己的歌曲页点它那颗 `收藏` 按钮（那一路由站点自己签名），不再静默失败。
+
+## 3.0.3+7 (2026-12-01)
+
+### 修复
+
+- **QQ 音乐播放页的收藏是空壳** —— 那颗星以前什么都不做（`qq_music.js` 里 `favorite: () => {}`，命令到
+  页面就丢了）。现在星标会**读账号真实的"我喜欢"**（`/user/{uin}/fav/songs`，进车机后读一次，账号里
+  已收藏的歌直接亮着），点一下就能在本机收/取消、下次启动还在（页面自己的存储）。账号侧的写入暂不可
+  用：网页端的写操作要过站点的签名加密（`cgi-bin/musics.fcg`、`encoding=ag-1`），未签名的同一个请求
+  实测一律 `500026`，收藏列表读回来一字未变。
+
+## 3.0.3+6 (2026-12-01)
+
+### 优化
+
+- **仪表盘页随开关挂起** —— `settings.screen.cluster` 关着时，cluster 页（1280×480）不再持续绘制。新增
+  `OffscreenWebView::set_drawn`，把 WebView2 的 `Controller.IsVisible` 关掉：WebView2 不再为它产帧，页面自己的
+  `requestAnimationFrame` 也停下；开关打开时再打开。实测同一台机器：关掉时该页 rAF 从 165 帧/秒掉到
+  **0 帧/秒**，cabin 页不受影响（165 帧/秒），打开后 cluster 页回到 166 帧/秒。
+
+### 修复
+
+- **3.0.3+5 的全局挂起退回** —— +5 让所有 `show(false)` 的页面（切走的站点、Safari 收起的标签页、以及
+  创建时就隐藏的 QQ 音乐页）都停止产帧。QQ 音乐随即完全没声：`[qq music] no stream: result 104003`，随后
+  每一把新 vkey 都被 CDN 拒（403），退回"朴素播放"也没有声音。同一次会话里没有任何一首歌进入 playing。
+  挂起与凭据失效从一台机器上分不开，所以挂起收窄成调用方显式选择：只有既不上台、也不播放任何东西的页面
+  （cluster 页）才挂起，其余页面回到 3.0.3+4 的行为。
+
+## 3.0.3+4 (2026-11-30)
+
+### 修复
+
+- **播视频时车机画面冻住（第三版：跨显卡）** —— 3.0.3+3 换上真开关 `--disable-direct-composition-video-overlays` 后，
+  同一位玩家（RTX 4080 + AMD 核显、显示器接 4080）跑完仍是 `0 captured, 0 woke`，而且视频开播前也只有 7 帧/秒
+  （页面 159 帧）。那条路的问题是显卡不对：Chromium 的 GPU 进程跟着系统"节能"偏好落在核显上，车机这一页的每一帧
+  都要从核显拷到 4080 上合成，1080p 视频一进来这件拷贝直接垮掉，Windows 的抓帧一次都不回调。现在给所有页面加
+  `--force-high-performance-gpu`（gpu_switches.cc），让 Chromium 按高性能挑显卡，和宿主合成用同一块。
+  单显卡机器上这条等于没写。
+
+## 3.0.3+3 (2026-11-30)
+
+### 修复
+
+- **播视频时车机画面冻住（第二版）** —— 3.0.3+2 把 `DirectCompositionVideoOverlays` 当作 Chromium 的 feature 塞进
+  `--disable-features`，玩家跑完日志仍是 `0 captured, 0 woke`：Chromium 没有这个 feature，写了等于没写。现在改用
+  真正的命令行开关 `--disable-direct-composition-video-overlays`（ui/gl/gl_switches.cc），视频不再被提升成 DComp
+  叠加层，落回页面自己的合成面里。
+
+### 诊断
+
+- 玩家 3.0.3+2 的日志（RTX 4080 + AMD 核显、165 Hz、欧卡 71 帧）：冻结前就已经只有 `6 frames a second sent
+  (7 captured, 7 woke)`（页面 152 帧）；视频开播约 6 秒后每次重建只等到 1 帧（`capture: Windows called back 15 ms`），
+  随后 66 秒 `0 captured, 0 woke` —— 回调一次都没来，不是帧丢在出口。同一份脚本在开发机（单 NVIDIA）跑不出这个现象。
+
+## 3.0.3+2 (2026-11-30)
+
+### 修复
+
+- **播视频时车机画面冻住（B 站等）** —— 玩家的现场日志：页面自己每秒画 165 帧、视频进度 1:1 在走，Windows
+  抓帧那边连续 45 秒 `0 frames a second sent (0 captured …)`，抓帧管线自动重建两次也没恢复一帧。原因是
+  Chromium 把视频提升成 DComp 叠加层后，抓的视觉（`CreateFromVisual`）不再产出新帧。现在所有页面（不只是
+  B 站那个 profile）都关掉 `DirectCompositionVideoOverlays`，视频帧留在页面自己的合成面里，抓得到。
+
+### 诊断
+
+- `performance` 行新增 `woke`（Windows 抓帧回调的次数）：`N frames a second sent (X captured, Y woke, …)`。
+  `captured` 为 0 而 `woke` 在涨 → 有回调但拿不到帧；两者都为 0 → 那一路视觉已经不再被合成，重建也没用。
+- 抓帧启动时记一行 `capture: watching a visual of WxH`；首帧到达的毫秒数、从帧池取不到帧的错误各记一次。
+
 ## 3.0.3+1 (2026-11-30)
 
 ### 修复

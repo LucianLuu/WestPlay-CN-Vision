@@ -102,6 +102,27 @@ describe('the saved Text Size', () => {
   })
 })
 
+describe('the saved Icon Size', () => {
+  it('defaults old and invalid settings to the vehicle size without changing the saved text step', async () => {
+    for (const iconSize of [undefined, '8', 12]) {
+      vi.resetModules()
+      vi.stubGlobal('localStorage', savedStorage({ iconSize, textSize: 6 }, 3))
+      const { useCabin } = await import('./store')
+      expect(useCabin.getState()).toMatchObject({ iconSize: 4, textSize: 6 })
+    }
+  })
+
+  it('restores both preferences independently on the next load', async () => {
+    vi.stubGlobal('localStorage', savedStorage({}, 3))
+    const { useCabin } = await import('./store')
+    useCabin.getState().setIconSize(0)
+    useCabin.getState().setTextSize(8)
+    vi.resetModules()
+    const next = await import('./store')
+    expect(next.useCabin.getState()).toMatchObject({ iconSize: 0, textSize: 8 })
+  })
+})
+
 describe('the game’s mirror on the dashboard', () => {
   it('is on until the player turns it off', async () => {
     vi.stubGlobal('localStorage', savedStorage({}))

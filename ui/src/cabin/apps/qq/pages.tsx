@@ -127,14 +127,18 @@ export function Results({ query }: { query: string }) {
 
 /** A playlist/album page: cover, name, who it's by, Play and Shuffle, its songs under. */
 function CollectionPage({ item }: { item: AppleMusicItem }) {
-  const asked = useAsked({
-    ask: 'collection',
-    id: item.id,
-    kind: item.kind,
-    name: item.name,
-    by: item.by,
-    image: item.image,
-  })
+  const asked = useAsked(
+    {
+      ask: 'collection',
+      id: item.id,
+      kind: item.kind,
+      name: item.name,
+      by: item.by,
+      image: item.image,
+    },
+    // The account's own 我喜欢 opened as a list (its page is the same the 我的 tab asks).
+    item.id === 'qqmine' ? useQqMusic((state) => state.favouritesChanged) : undefined,
+  )
   const page = asked.answer
   const shown = page?.item ?? item
   const tracks = page?.tracks ?? []
@@ -300,7 +304,9 @@ function SignIn() {
 
 /** Signed-in: the account card, its saved playlists and its favourited songs. */
 function MineList() {
-  const asked = useAsked({ ask: 'collection', id: 'qqmine' })
+  // Asked again whenever a favourite changed here: 我喜欢 is that list, and a song the star just took
+  // out of it stayed on this page until the app was restarted (2026-12-01).
+  const asked = useAsked({ ask: 'collection', id: 'qqmine' }, useQqMusic((state) => state.favouritesChanged))
   const page = asked.answer
   const tracks = page?.tracks ?? []
   const playlists = page?.playlists ?? []

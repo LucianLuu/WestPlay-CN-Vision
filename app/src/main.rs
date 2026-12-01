@@ -318,6 +318,23 @@ fn open_social(site: Social) {
     });
 }
 
+/// The Setup's own address, cache-busted with this build's version.
+///
+/// Tauri serves the companion's page into the same WebView2 that keeps its disk cache, and a stale entry there
+/// kept showing the *previous* build's page after an update while the new one sat on disk beside it (owner
+/// 2026-12-01, "the main program turned into the old build again"). A different `?v=` is a different cache
+/// entry, so the page is read from disk; its scripts and styles are named by content hash and need no such help.
+fn companion_address(app: &tauri::AppHandle) -> tauri::Url {
+    let version = app.package_info().version.to_string();
+    // `3.0.3+11` as `3.0.3-11`: a `+` in a query is a space to anything that reads it back.
+    let token: String = version
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '-' })
+        .collect();
+    tauri::Url::parse(&format!("http://tauri.localhost/index.html?v={token}"))
+        .expect("the Setup's own address")
+}
+
 /// Watches the companion's page and puts it back if its process dies.
 ///
 /// The cab's pages are watched where they are made (`westplay_host::webview`'s `ProcessFailed`
@@ -397,10 +414,7 @@ fn watch_companion(app: tauri::AppHandle) {
                         url.path().ends_with(".html")
                             || url.path().trim_end_matches('/').is_empty()
                     })
-                    .unwrap_or_else(|| {
-                        tauri::Url::parse("http://tauri.localhost/index.html")
-                            .expect("the Setup's own address")
-                    });
+                    .unwrap_or_else(|| companion_address(&app));
                 westplay_host::log!(
                     "[companion] the preview stopped answering {silent}s ago; going back to {address}"
                 );
@@ -669,6 +683,9 @@ fn main() {
             let scale = window.scale_factor().unwrap_or(1.0);
             westplay_host::window_corner::apply(hwnd.0 as isize, scale);
         }
+        // The page asked for again, cache-busted (`companion_address`): its first load came from
+        // `tauri.conf.json`'s plain address, which WebView2's cache may still answer with an older build's.
+        let _ = window.navigate(companion_address(app.handle()));
     }
     // The companion's own window, watched as the cab's page is: a page whose process dies is loaded
     // again rather than left as a white window.

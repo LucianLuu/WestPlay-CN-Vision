@@ -20,6 +20,9 @@ export interface Words {
   previous: string
   shuffle: string
   repeat: string
+  modeList: string
+  modeOne: string
+  heartMode: string
   volume: string
   mute: string
   unmute: string
@@ -39,6 +42,7 @@ export interface Words {
   recommendedHint: string
   showAll: string
   refresh: string
+  refreshPlaylist: string
   /** The search's groups. */
   groups: Record<'songs' | 'playlists' | 'artists' | 'albums', string>
   recent: string
@@ -106,6 +110,9 @@ export const WORDS: Words = {
   previous: '上一首',
   shuffle: '随机播放',
   repeat: '循环播放',
+  modeList: '列表播放',
+  modeOne: '单曲循环',
+  heartMode: '心动模式',
   volume: '音量',
   mute: '静音',
   unmute: '取消静音',
@@ -123,6 +130,7 @@ export const WORDS: Words = {
   recommendedHint: '为你挑选',
   showAll: '查看全部',
   refresh: '换一批',
+  refreshPlaylist: '刷新歌单',
   groups: { songs: '单曲', playlists: '歌单', artists: '歌手', albums: '专辑' },
   recent: '最近播放',
   clearRecent: '清空',

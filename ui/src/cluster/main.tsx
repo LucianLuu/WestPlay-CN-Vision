@@ -51,6 +51,8 @@ interface ClusterData {
     left: boolean
     right: boolean
   }
+  /** The parking brake is set: the red (P) lamp beside the others (owner 2026-12-01). */
+  parkingBrake?: boolean
   /** The navigation map in the middle is on (Settings › Display & Performance), and where the truck is. */
   nav?: boolean
   /** What the middle shows: the map, or the song Now Playing. The cluster keeps that itself, flipping it on the
@@ -174,6 +176,7 @@ function Dial({
   accent,
   decimals = 0,
   sweep = false,
+  note,
 }: {
   value: number
   of: number
@@ -185,6 +188,9 @@ function Dial({
   /** The ring sweeps round to its value instead of jumping to it: the engine's, 0 to 500 as it starts (owner
    * 2026-11-29, 「给这一段的转速条加上过渡」). */
   sweep?: boolean
+  /** Under the number, its unit's side: the cruise control's speed (owner 2026-12-01, 「ACC 速度显示改到速度数字
+   * 下面」; it used to sit in the lamps' row, at the right). */
+  note?: string
 }) {
   // The ring follows what the number says: a sliver of 0.4 km/h would leave a lone dot at the ring's start.
   const shown = decimals > 0 ? value.toFixed(decimals) : String(Math.round(value))
@@ -220,14 +226,15 @@ function Dial({
         <strong>{shown}</strong>
         <span>{unit}</span>
         <em>{label}</em>
+        {note && <span className="course">{note}</span>}
       </div>
     </div>
   )
 }
 
 /** The lamps the dashboard shows lit, drawn small: side markers (示廓灯), the dipped beam, the main beam and
- * each indicator. Off, they stay faint (the truck has them). */
-function Lamps({ lights }: { lights: ClusterData['lights'] }) {
+ * each indicator; the parking brake's own red (P) lamp at their end. Off, they stay faint (the truck has them). */
+function Lamps({ lights, brake }: { lights: ClusterData['lights']; brake: boolean }) {
   const on = (lit: boolean | undefined) => (lit ? 'lamp on' : 'lamp')
   return (
     <div className="lamps" aria-hidden>
@@ -276,6 +283,17 @@ function Lamps({ lights }: { lights: ClusterData['lights'] }) {
           />
         </svg>
       </span>
+      {/* The parking brake, the (P) the truck's own cluster shows in red. */}
+      <span className={'lamp brake' + (brake ? ' on' : '')}>
+        <svg viewBox="0 0 24 24">
+          <g stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none">
+            <path d="M5.8 6.4Q3 12 5.8 17.6" />
+            <path d="M18.2 6.4Q21 12 18.2 17.6" />
+            <circle cx="12" cy="12" r="5.6" />
+            <path d="M10.4 16.2V7.8h2.1a2.4 2.4 0 0 1 0 4.8h-2.1" />
+          </g>
+        </svg>
+      </span>
     </div>
   )
 }
@@ -287,16 +305,23 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
   return (
     <div className="cluster">
       <div className="speed-lane">
-        <Dial value={data.speed} of={120} unit="km/h" label="SPEED" accent="#54c7ff" />
+        <Dial
+          value={data.speed}
+          of={120}
+          unit="km/h"
+          label="SPEED"
+          accent="#54c7ff"
+          note={data.cruise > 0 ? `ACC ${Math.round(data.cruise)}` : undefined}
+        />
         {/* What gear it's in, small, under the speed. */}
         <div className="gear">{data.gear}</div>
       </div>
       <div className="centre">
-        {/* The limit on the left, the lamps in the middle, the cruise on the right. */}
+        {/* The limit and the lamps, the status row centred as one (owner 2026-12-01: 「状态显示整体重新居中」; the
+            cruise control's speed has gone under the speed itself). */}
         <div className="top">
-          {data.limit > 0 ? <span className="limit">{Math.round(data.limit)}</span> : <span />}
-          <Lamps lights={data.lights} />
-          {data.cruise > 0 ? <span className="chip">CC {Math.round(data.cruise)}</span> : <span />}
+          {data.limit > 0 ? <span className="limit">{Math.round(data.limit)}</span> : null}
+          <Lamps lights={data.lights} brake={data.parkingBrake ?? false} />
         </div>
       </div>
       <div className="rpm-lane">

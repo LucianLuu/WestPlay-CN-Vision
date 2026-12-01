@@ -193,7 +193,7 @@ function SignedIn() {
 /** 我喜欢的音乐: the one playlist every account has, drawn as its own wide card above the rest. */
 function LovedCard({ collection }: { collection: MineCollection }) {
   return (
-    <button type="button" className="ne-loved" onClick={() => openCollection(collection)}>
+    <button type="button" className="ne-loved" onClick={() => openCollection({ ...collection, loved: collection.loved })}>
       <Cover item={{ name: WORDS.loved, picture: collection.picture }} className="ne-loved-cover" />
       <span className="ne-loved-text">
         <span className="ne-loved-name">{WORDS.loved}</span>

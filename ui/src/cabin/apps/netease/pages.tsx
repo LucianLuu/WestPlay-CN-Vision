@@ -15,7 +15,7 @@ import {
   type SearchResults,
   type Song,
 } from './layer'
-import { HeartGlyph, PauseGlyph, PlayGlyph, SearchGlyph } from './glyphs'
+import { HeartBeatGlyph, HeartGlyph, PauseGlyph, PlayGlyph, RefreshGlyph, SearchGlyph } from './glyphs'
 import {
   openAlbum,
   openArtist,
@@ -24,6 +24,7 @@ import {
   playOrPause,
   playSong,
   shufflePlay,
+  toggleHeart,
   useLoad,
   useNetease,
   type PlayContext,
@@ -49,6 +50,7 @@ export function Page({ view }: { view: View }) {
           name={view.name}
           picture={view.picture}
           creator={view.creator}
+          loved={view.loved}
         />
       )
     case 'album':
@@ -286,6 +288,7 @@ function CollectionPage({
   name,
   picture,
   creator,
+  loved = false,
 }: {
   kind: 'playlist' | 'album'
   id: number
@@ -293,6 +296,8 @@ function CollectionPage({
   picture: string
   /** A playlist's curator, an album's artist. */
   creator: string
+  /** 我喜欢的音乐: show the 心动模式 switch beside the refresh button. */
+  loved?: boolean
 }) {
   const asked = useLoad({ key: `${kind}:${id}`, ask: () => askCollection(kind, id) })
   const page = asked.data
@@ -315,6 +320,16 @@ function CollectionPage({
             {tracks.length > 0 && <span>{WORDS.minutes(minutes(total(tracks)))}</span>}
           </p>
         </div>
+        <button
+          type="button"
+          className="ne-icon ne-header-refresh"
+          aria-label={WORDS.refreshPlaylist}
+          title={WORDS.refreshPlaylist}
+          onClick={asked.retry}
+        >
+          <RefreshGlyph />
+        </button>
+        {loved && <HeartModeButton />}
       </header>
       {asked.failed ? (
         <Failed onRetry={asked.retry} />
@@ -346,6 +361,28 @@ function CollectionPage({
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * 心动模式, on 我喜欢的音乐's page: on, the next song mixes liked old loves with new discoveries close to what
+ * plays now. A guest has no liked list to draw from, so it stands off.
+ */
+function HeartModeButton() {
+  const heart = useNetease((state) => state.heart)
+  const signedIn = useNetease((state) => state.account?.signedIn === true)
+  return (
+    <button
+      type="button"
+      className={`ne-icon ne-header-refresh${heart ? ' on' : ''}`}
+      aria-label={WORDS.heartMode}
+      aria-pressed={heart}
+      title={WORDS.heartMode}
+      disabled={!signedIn}
+      onClick={() => void toggleHeart()}
+    >
+      <HeartBeatGlyph on={heart} />
+    </button>
   )
 }
 

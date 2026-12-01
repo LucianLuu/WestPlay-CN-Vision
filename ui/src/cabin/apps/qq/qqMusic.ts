@@ -87,6 +87,9 @@ interface QqState {
   playback: Playback | null
   /** Favourites as changed in this session, by song. */
   favorites: Record<string, boolean>
+  /** How many times a favourite changed here: the account's 我喜欢 is another list now, so the pages that
+   * show it ask again (a song taken out of it stayed on the 我的 page until the app restarted — 2026-12-01). */
+  favouritesChanged: number
   /** "Added"/"Favourited": the toast showing. */
   toast: { text: string; id: number } | null
   /** Signed in to the layer's account (reported by the hidden page); the account's avatar. `null` until the
@@ -111,6 +114,7 @@ export const useQqMusic = create<QqState>()(() => ({
   lyrics: false,
   playback: null,
   favorites: {},
+  favouritesChanged: 0,
   toast: null,
   signedIn: null,
   avatar: null,
@@ -512,7 +516,13 @@ export function useFavorite(track: AppleMusicTrack): boolean {
 /** Favourites a song (or not), saying so. */
 export function toggleFavorite(track: AppleMusicTrack, favorite: boolean, words: { on: string; off: string }): void {
   if (isInHost()) qqMusic({ action: 'favorite', id: track.id, on: !favorite })
-  useQqMusic.setState({ favorites: { ...useQqMusic.getState().favorites, [track.id]: !favorite } })
+  const state = useQqMusic.getState()
+  useQqMusic.setState({
+    favorites: { ...state.favorites, [track.id]: !favorite },
+    // 我喜欢 is a song longer (or shorter) now: the 我的 page asks it again rather than showing the list
+    // it read before the star was tapped.
+    favouritesChanged: state.favouritesChanged + 1,
+  })
   showToast(favorite ? words.off : words.on)
 }
 

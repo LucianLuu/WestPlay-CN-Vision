@@ -91,6 +91,22 @@ pub enum Content {
     },
 }
 
+/// The address a page of the UI folder is asked for, cache-busted with that page's own timestamp.
+///
+/// WebView2's virtual host answers from its disk cache, and none of our headers reach it: after a rebuild the
+/// cab kept drawing the *old* page out of that cache while the new one sat on disk beside it (owner 2026-12-01,
+/// "the main program turned into the old build again"). A different `?v=` is a different cache entry, so the
+/// rebuilt page is read from disk; the page's assets are named by content hash, so only the HTML needs this.
+fn page_address(root: &std::path::Path, page: &str) -> String {
+    let stamp = std::fs::metadata(root.join(page))
+        .and_then(|entry| entry.modified())
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
+    format!("https://westplay.cabin/{page}?v={stamp}")
+}
+
 #[derive(Clone, Debug, Default, serde::Serialize)]
 #[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum MobileWebUiStatus {
@@ -403,7 +419,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         Content::Html(html) => webview.navigate_to_string(html)?,
         Content::Folder { root, page } => {
             webview.map_folder("westplay.cabin", root)?;
-            webview.navigate(&format!("https://westplay.cabin/{page}"))?;
+            webview.navigate(&page_address(root, page))?;
             match OffscreenWebView::in_environment(
                 &stage,
                 westplay_shared::SCREEN_WIDTH,
@@ -419,8 +435,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     view.map_folder_to_any_page("westplay.maps", &maps_dir)?;
                     stage.add_cluster(&view)?;
                     stage.set_cluster_place(westplay_shared::page_height(westplay_shared::cluster_layout_index()))?;
-                    view.navigate("https://westplay.cabin/cluster.html")?;
-                    stage.show_cluster(config.settings.get().screen.cluster)?;
+                    view.navigate(&page_address(root, "cluster.html"))?;
+                    let shown = config.settings.get().screen.cluster;
+                    stage.show_cluster(shown)?;
+                    // Off, its page is held too: a cluster page drawing frames nobody sees keeps the GPU busy
+                    // for nothing (this iteration's hidden-page work, `webview::OffscreenWebView::set_drawn`).
+                    let _ = view.set_drawn(shown);
                     cluster_view = Some(view);
                     startup::mark("host: cluster page requested");
                 }
@@ -1263,6 +1283,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     in_view: status.screen_drawing,
                     sent: frames,
                     captured: pipeline.as_ref().map_or(0, |p| p.capture.arrived.load(Ordering::Relaxed)),
+                    woke: pipeline.as_ref().map_or(0, |p| p.capture.woke.load(Ordering::Relaxed)),
                     waited: status.dropped_total,
                 });
                 meter.second(Instant::now(), sample, &webview, &profiles);
@@ -1327,7 +1348,14 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             // the frame's bottom half is drawn (nothing drawn there leaves it transparent over the game's own).
             let cluster = config.settings.get().screen.cluster;
             host.cluster_enabled.store(u32::from(cluster), Ordering::Release);
-            let _ = stage.show_cluster(cluster && cluster_view.is_some());
+            let cluster_shown = cluster && cluster_view.is_some();
+            let _ = stage.show_cluster(cluster_shown);
+            // Its page holds while the cluster isn't shown: same reason as above.
+            if let Some(view) = &cluster_view
+                && let Err(error) = view.set_drawn(cluster_shown)
+            {
+                log!("cluster: its page couldn't be held: {error}");
+            }
             // The screen's refresh rate (Settings › Appearance): what the capture publishes at from here on.
             let rate = config.settings.get().screen.refresh_rate;
             if let Some(pipeline) = &pipeline {
@@ -4014,7 +4042,7 @@ fn weather_message_for(weather: Option<Weather>) -> String {
 /// The game's route for the page: `{"type":"route","id":5,"nodes":[[x,z,forward x,forward z,distance
 /// left,height],...]}` (its map nodes in order, metres; `"nodes":null` without a route), `{"type":"routePaths",
 /// "id":5,"paths":[[2,[[x,z],...]],...],"maneuvers":[[2,"roundabout",-90.0,3],...],"shifts":[[3,6.5],...]}` (the ways through its
-/// junctions and the turns there, each by the node it starts at: the turn, its angle, a roundabout's exit),
+/// junctions, turns, lane shifts and the coach arrivals' verified parking positions and spans),
 /// `{"type":"offeredWays","id":7,"index":1,"nodes":[[x,z,forward x,forward z],...],"paths":...,"shifts":...}` (one of the
 /// routes offered for a `routes` request) and `{"type":"routeNext","next":3}` (the next node ahead of the truck).
 fn route_message_for(update: &RouteUpdate) -> String {
@@ -4038,20 +4066,43 @@ fn route_message_for(update: &RouteUpdate) -> String {
             })
             .to_string()
         }
-        RouteUpdate::Paths { id, paths, maneuvers, shifts } => {
-            let maneuvers: Vec<serde_json::Value> = maneuvers
+        RouteUpdate::Paths { id, paths, maneuvers, shifts, coach_anchors } => {
+            let maneuvers: Vec<_> = maneuvers
                 .iter()
-                .map(|(span, maneuver)| {
+                .map(|(span, maneuver, lanes)| {
                     let exit = match maneuver.turn {
                         Turn::Roundabout(exit) => Some(exit),
                         _ => None,
                     };
-                    serde_json::json!([span, maneuver.turn.name(), maneuver.angle.round(), exit])
+                    let mut turn = vec![
+                        serde_json::json!(span),
+                        serde_json::json!(maneuver.turn.name()),
+                        serde_json::json!(maneuver.angle.round()),
+                        serde_json::json!(exit),
+                    ];
+                    if !lanes.is_empty() {
+                        let lanes: Vec<_> = lanes
+                            .iter()
+                            .map(|lane| {
+                                (
+                                    lane.directions.iter().map(|direction| direction.name()).collect::<Vec<_>>(),
+                                    lane.recommended,
+                                )
+                            })
+                            .collect();
+                        turn.push(serde_json::json!(lanes));
+                    }
+                    turn
                 })
                 .collect();
             let shifts = rounded(shifts);
-            serde_json::json!({ "type": "routePaths", "id": id, "paths": paths, "maneuvers": maneuvers, "shifts": shifts })
-                .to_string()
+            let coach_anchors: Vec<_> =
+                coach_anchors.iter().map(|anchor| (anchor.node, anchor.position, anchor.span)).collect();
+            serde_json::json!({
+                "type": "routePaths", "id": id, "paths": paths, "maneuvers": maneuvers,
+                "shifts": shifts, "coachAnchors": coach_anchors,
+            })
+            .to_string()
         }
         RouteUpdate::Offered { id, index, route } => {
             let nodes: Vec<[f32; 4]> =
@@ -4546,7 +4597,8 @@ mod tests {
     #[test]
     fn route_messages_carry_the_nodes_and_the_progress() {
         use crate::route::{RouteNode, RouteUpdate};
-        use westplay_mapdata::junctions::{Maneuver, Turn};
+        use westplay_mapdata::junctions::{CoachAnchor, Maneuver, Turn};
+        use westplay_mapdata::lanes::{Lane, LaneDirection};
         let node = RouteNode { position: [1.0, 2.0], height: 3.0, forward: [0.0, -1.0], uid: 7, distance_left: 1500.0 };
         assert_eq!(
             super::route_message_for(&RouteUpdate::Route {
@@ -4564,12 +4616,21 @@ mod tests {
                 id: 5,
                 paths: vec![(2, vec![[1.0, 2.0], [3.0, 4.0]])],
                 maneuvers: vec![
-                    (2, Maneuver { turn: Turn::Roundabout(3), angle: -89.6 }),
-                    (7, Maneuver { turn: Turn::ExitRight, angle: 17.2 }),
+                    (2, Maneuver { turn: Turn::Roundabout(3), angle: -89.6 }, vec![]),
+                    (
+                        7,
+                        Maneuver { turn: Turn::ExitRight, angle: 17.2 },
+                        vec![
+                            Lane { directions: vec![LaneDirection::Straight], recommended: false },
+                            Lane { directions: vec![LaneDirection::Straight, LaneDirection::Right], recommended: true },
+                            Lane { directions: vec![LaneDirection::Right], recommended: true },
+                        ],
+                    ),
                 ],
                 shifts: vec![(3, 6.5)],
+                coach_anchors: vec![CoachAnchor { node: 2, position: [3.0, 4.0], span: Some(2) }],
             }),
-            r#"{"id":5,"maneuvers":[[2,"roundabout",-90.0,3],[7,"exit-right",17.0,null]],"paths":[[2,[[1.0,2.0],[3.0,4.0]]]],"shifts":[[3,6.5]],"type":"routePaths"}"#
+            r#"{"coachAnchors":[[2,[3.0,4.0],2]],"id":5,"maneuvers":[[2,"roundabout",-90.0,3],[7,"exit-right",17.0,null,[[["straight"],false],[["straight","right"],true],[["right"],true]]]],"paths":[[2,[[1.0,2.0],[3.0,4.0]]]],"shifts":[[3,6.5]],"type":"routePaths"}"#
         );
         assert_eq!(super::route_message_for(&RouteUpdate::None), r#"{"id":null,"nodes":null,"type":"route"}"#);
     }
@@ -4578,8 +4639,13 @@ mod tests {
     fn the_routes_offered_carry_what_the_game_route_is_drawn_from() {
         use crate::route::{OfferedWays, RouteUpdate};
         use westplay_mapdata::junctions::{Junction, Ways};
-        let junction = Junction { span: 0, path: vec![[1.0, 2.0], [3.0, 4.0]], maneuver: None };
-        let ways = Ways { junctions: vec![junction], shifts: vec![(1, 6.504)], forward: vec![[0.0, -1.0], [1.0, 0.0]] };
+        let junction = Junction { span: 0, path: vec![[1.0, 2.0], [3.0, 4.0]], maneuver: None, lanes: vec![] };
+        let ways = Ways {
+            junctions: vec![junction],
+            shifts: vec![(1, 6.504)],
+            forward: vec![[0.0, -1.0], [1.0, 0.0]],
+            ..Ways::default()
+        };
         let route = OfferedWays { nodes: vec![[1.0, 2.0], [3.0, 4.0]], ways };
         assert_eq!(
             super::route_message_for(&RouteUpdate::Offered { id: 7, index: 1, route }),

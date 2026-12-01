@@ -230,7 +230,7 @@ export function WebApp({ site }: { site: WebAppSite }) {
 /** A chevron pointing left (history back), in the bar's buttons' size. */
 function BackGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden>
       <path
         d="M14.5 5.5 8 12l6.5 6.5"
         fill="none"
@@ -245,7 +245,7 @@ function BackGlyph() {
 
 function HomeGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden>
       <path
         d="M4 10.7 12 4l8 6.7V19a1.3 1.3 0 0 1-1.3 1.3h-3.9v-5.6H9.2v5.6H5.3A1.3 1.3 0 0 1 4 19z"
         fill="currentColor"
@@ -256,7 +256,7 @@ function HomeGlyph() {
 
 function ReloadGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden>
       <path
         d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1"
         fill="none"

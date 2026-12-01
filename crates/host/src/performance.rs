@@ -1,4 +1,4 @@
-//! What WestPlay costs while the game runs, written to the log every 10 seconds (PLAN.md: Low-end PCs): the
+﻿//! What WestPlay costs while the game runs, written to the log every 10 seconds (PLAN.md: Low-end PCs): the
 //! game's frame rate, how much of the time the game showed WestPlay's screen, the cab page's own frames (its
 //! animation frames), how many Windows captured of it and how many went to the game, the processor time each of
 //! WestPlay's processes took, and what Chromium draws the cab with (a GPU, or the processor itself where it
@@ -78,6 +78,9 @@ pub struct Sample {
     /// Frames Windows' capture delivered so far, and times one waited for the game (copying the one before) to
     /// go out: a screen that freezes is either captured too rarely or kept from the game.
     pub captured: u64,
+    /// Times Windows called back at all (a `captured` of zero with this counting up: frames come, none is taken;
+    /// both zero: the visual isn't composed any more).
+    pub woke: u64,
     pub waited: u64,
 }
 
@@ -103,6 +106,7 @@ struct Window {
     game_frames: u64,
     sent: u64,
     captured: u64,
+    woke: u64,
     waited: u64,
     seconds: u32,
     in_view: u32,
@@ -201,6 +205,7 @@ impl Meter {
             game_frames: sample.game_frames,
             sent: sample.sent,
             captured: sample.captured,
+            woke: sample.woke,
             waited: sample.waited,
             seconds: 0,
             in_view: 0,
@@ -221,6 +226,7 @@ impl Meter {
         let game = sample.game_frames.saturating_sub(window.game_frames) as f64 / seconds;
         let sent = sample.sent.saturating_sub(window.sent) as f64 / seconds;
         let captured = sample.captured.saturating_sub(window.captured) as f64 / seconds;
+        let woke = sample.woke.saturating_sub(window.woke) as f64 / seconds;
         let waited = sample.waited.saturating_sub(window.waited) as f64 / seconds;
         let in_view = 100 * window.in_view / window.seconds.max(1);
         let ours = std::process::id();
@@ -268,7 +274,7 @@ impl Meter {
         });
         format!(
             "performance, the last {seconds:.0} s: the game {game:.0} fps; WestPlay's screen in view {in_view}% of \
-             the time, {PAGE}{sent:.0} frames a second sent ({captured:.0} captured, {waited:.0} waited for the game); \
+             the time, {PAGE}{sent:.0} frames a second sent ({captured:.0} captured, {woke:.0} woke, {waited:.0} waited for the game); \
              WestPlay used {total:.2} of {threads} processor threads ({each}){system}{gpu}; the cab is drawn with \
              {renderer}"
         )

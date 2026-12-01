@@ -3,6 +3,7 @@
 function Glyph({ children, className = 'sf-glyph' }: { children: React.ReactNode; className?: string }) {
   return (
     <svg
+      data-cabin-icon
       className={className}
       viewBox="0 0 24 24"
       fill="none"
@@ -88,7 +89,7 @@ export const WarningGlyph = () => (
 
 /** The compass, Safari's own (its error page). */
 export const CompassGlyph = () => (
-  <svg className="sf-compass" viewBox="0 0 64 64" aria-hidden="true">
+  <svg data-cabin-icon className="sf-compass" viewBox="0 0 64 64" aria-hidden="true">
     <circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" strokeWidth="4" />
     <path d="M44 20 35 35l-6-6z" fill="var(--apple-red)" />
     <path d="M20 44 29 29l6 6z" fill="currentColor" opacity="0.5" />
@@ -111,7 +112,7 @@ export const GlobeGlyph = () => (
 
 /** ellipsis: More. */
 export const MoreGlyph = () => (
-  <svg className="sf-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+  <svg data-cabin-icon className="sf-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <circle cx="5.5" cy="12" r="1.9" />
     <circle cx="12" cy="12" r="1.9" />
     <circle cx="18.5" cy="12" r="1.9" />
