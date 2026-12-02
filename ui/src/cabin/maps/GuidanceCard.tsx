@@ -4,6 +4,7 @@ import { formatTripDistance } from '../../shared/format'
 import { useLive } from '../state/store'
 import { type Strings, useText } from '../state/text'
 import { guidanceOf, type Maneuver, NOW_WITHIN, type Step } from './guidance'
+import { LaneStrip } from './LaneStrip'
 import { ManeuverGlyph } from './ManeuverGlyph'
 
 /** A step as the store can compare it: the maneuver itself (the route's own object, the same from one
@@ -21,21 +22,33 @@ function stepOf(ref: StepRef): Step {
 /** The route's next step as shown: what, how far (already worded, so the card redraws only when the words
  * change), and what follows right after. `step` is `null` without a route. Read as values that stay the
  * same while nothing changes (a new object on every read would redraw the card forever). */
-function useGuidance(): { step: Step | null; distance: string; then: Step | null } {
+function useGuidance(): { step: Step | null; distance: string; then: Step | null; laneEnd: number | null } {
   const text = useText()
-  const { step, distance, then } = useLive(
+  const { step, distance, then, laneEnd } = useLive(
     useShallow((state) => {
       const { route, routeNext, telemetry } = state
       const guidance = route
-        ? guidanceOf(route.distances, route.maneuvers, routeNext, telemetry?.navigationDistance ?? 0)
+        ? guidanceOf(route.distances, route.maneuvers, routeNext, telemetry?.navigationDistance ?? 0, route)
         : null
-      if (!guidance) return { step: null, distance: '', then: null }
+      if (!guidance) return { step: null, distance: '', then: null, laneEnd: null }
       const distance =
         guidance.distance < NOW_WITHIN ? text.now : formatTripDistance(guidance.distance, text.decimal, state.mph)
-      return { step: refOf(guidance.step), distance, then: refOf(guidance.then) }
+      const stop = route?.activeEnd
+      const laneEnd = stop == null ? null : (route?.coachAnchors?.get(stop)?.span ?? stop)
+      return { step: refOf(guidance.step), distance, then: refOf(guidance.then), laneEnd }
     }),
   )
-  return useMemo(() => ({ step: step && stepOf(step), distance, then: then && stepOf(then) }), [step, distance, then])
+  return useMemo(
+    () => ({ step: step && stepOf(step), distance, then: then && stepOf(then), laneEnd }),
+    [step, distance, then, laneEnd],
+  )
+}
+
+/** Show a choice of lanes on the current leg, which a coach stop can end inside a span. */
+function lanesFor(step: Step | null | undefined, laneEnd: number | null) {
+  if (step?.kind !== 'turn' || (laneEnd !== null && step.maneuver.node >= laneEnd)) return
+  const { lanes, turn, angle } = step.maneuver
+  if (lanes && lanes.length > 1) return { lanes, roundaboutAngle: turn === 'roundabout' ? angle : undefined }
 }
 
 /** What a step says: "Turn right", "At the roundabout, take the second exit". */
@@ -109,15 +122,18 @@ function useKept<T>(value: T | null): T | null {
  */
 export function GuidanceCard({ variant }: { variant: 'widget' | 'banner' }) {
   const text = useText()
-  const { step, distance, then } = useGuidance()
+  const { step, distance, then, laneEnd } = useGuidance()
   const current = useMemo(() => (step ? { key: keyOf(step), step, distance, then } : null), [step, distance, then])
   const { shown, leaving, closing } = useStepChange(current)
   const thenShown = useKept(shown?.then ?? null)
+  const lanes = lanesFor(shown?.step, laneEnd)
+  const nextLanes = lanesFor(thenShown, laneEnd)
+  const hasLanes = Boolean(lanes || (shown?.then && nextLanes))
   const glyphSize = variant === 'widget' ? 62 : 70
 
   const card = shown && (
     <article
-      className={`guidance guidance-${variant} ${variant === 'widget' ? 'glass lg-system widget' : 'glass'}${closing ? ' closing' : ''}`}
+      className={`guidance guidance-${variant} ${variant === 'widget' ? 'glass lg-system widget' : 'glass'}${hasLanes ? ' guidance-has-lanes' : ''}${closing ? ' closing' : ''}`}
       aria-label={`${shown.distance} ${instructionFor(shown.step, text)}`}
     >
       <div className="guidance-steps">
@@ -130,11 +146,13 @@ export function GuidanceCard({ variant }: { variant: 'widget' | 'banner' }) {
           <StepLines shown={shown} size={glyphSize} text={text} />
         </div>
       </div>
+      {lanes && <LaneStrip {...lanes} />}
       <div className={`guidance-then-slot${shown.then && !closing ? ' open' : ''}`}>
         <div className="guidance-then-clip">
           <div className="guidance-then">
             <span>{text.then}</span>
             {thenShown && <ManeuverGlyph step={thenShown} size={30} />}
+            {nextLanes && <LaneStrip {...nextLanes} mini />}
           </div>
         </div>
       </div>
@@ -142,7 +160,7 @@ export function GuidanceCard({ variant }: { variant: 'widget' | 'banner' }) {
   )
   // On the Dashboard the card sits in a slot that grows into the column as it comes and shrinks as it goes.
   if (variant === 'widget') {
-    return <div className={`widget-slot${shown && !closing ? ' open' : ''}`}>{card}</div>
+    return <div className={`widget-slot${shown && !closing ? ' open' : ''}${hasLanes ? ' guidance-lane-slot' : ''}`}>{card}</div>
   }
   return card
 }
@@ -151,7 +169,7 @@ function StepLines({ shown, size, text }: { shown: Shown; size: number; text: St
   return (
     <>
       <ManeuverGlyph step={shown.step} size={size} />
-      <div>
+      <div className="guidance-copy">
         <div className="guidance-distance">{shown.distance}</div>
         <div className="guidance-instruction">{instructionFor(shown.step, text)}</div>
       </div>

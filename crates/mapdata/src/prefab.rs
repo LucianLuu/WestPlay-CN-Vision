@@ -554,6 +554,15 @@ impl Prefab {
     /// The road from node `from` to node `to`: from each lane in at `from`, the shortest way on to `to`. Curves
     /// starting at one place are one lane, parting there.
     pub fn road(&self, from: usize, to: usize) -> Vec<usize> {
+        self.entrance_lanes(from)
+            .iter()
+            .filter_map(|lane| self.chain(lane, to, false, &[]))
+            .flat_map(|(chain, _)| chain)
+            .collect()
+    }
+
+    /// The recorded entrance lanes of this node, with all branches that start in the same lane grouped together.
+    pub(crate) fn entrance_lanes(&self, from: usize) -> Vec<Vec<usize>> {
         let mut lanes: Vec<Vec<usize>> = Vec::new();
         for &curve in self.nodes.get(from).map_or(&[][..], |node| &node.curves_in) {
             let same = |lane: &&mut Vec<usize>| {
@@ -565,7 +574,7 @@ impl Prefab {
                 None => lanes.push(vec![curve]),
             }
         }
-        lanes.iter().filter_map(|lane| self.chain(lane, to, false, &[])).flat_map(|(chain, _)| chain).collect()
+        lanes
     }
 
     /// The shortest chain of curves from those of `starts` to node `to` ([`Prefab::lanes`]), on lanes trucks

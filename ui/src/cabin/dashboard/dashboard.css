@@ -113,6 +113,66 @@
   gap: 0;
 }
 
+.widget-slot.open:has(> .guidance-widget) {
+  min-height: min-content;
+}
+
+.widget-slot.guidance-lane-slot,
+.guidance-widget.guidance-has-lanes {
+  border-radius: min(var(--panel-radius), 42px);
+}
+
+.widget-slot.guidance-lane-slot.open,
+.widget-slot.open:has(> .guidance-widget > .guidance-then-slot.open) {
+  flex: 0 0 auto;
+}
+
+.guidance-widget.guidance-has-lanes {
+  /* The compact labels were fitted at the default text preference (1.24). */
+  --lane-label-scale: calc(var(--text-scale, 1.24) / 1.24);
+  padding: 13px clamp(14px, 5cqw, 23px);
+}
+
+.guidance-widget.guidance-has-lanes .guidance-step {
+  gap: 12px;
+}
+
+.guidance-widget.guidance-has-lanes .guidance-step .maneuver-glyph {
+  width: 48px;
+  height: 48px;
+}
+
+.guidance-widget.guidance-has-lanes .guidance-distance {
+  font-size: calc(clamp(30px, 12cqw, 44px) * var(--lane-label-scale));
+}
+
+.guidance-widget.guidance-has-lanes .guidance-instruction {
+  font-size: calc(clamp(17px, 6.5cqw, 24px) * var(--lane-label-scale));
+}
+
+.guidance-widget.guidance-has-lanes .guidance-then {
+  padding-top: 6px;
+  margin-top: 8px;
+  font-size: calc(clamp(15px, 5.5cqw, 19px) * var(--lane-label-scale));
+}
+
+.guidance-widget.guidance-has-lanes .guidance-then .maneuver-glyph {
+  width: 21px;
+  height: 21px;
+}
+
+.guidance-widget.guidance-has-lanes > .lane-strip {
+  margin-top: 9px;
+}
+
+.guidance-widget.guidance-has-lanes > .lane-strip .lane-strip-lane {
+  min-height: 36px;
+}
+
+.guidance-widget.guidance-has-lanes > .lane-strip .lane-strip-lane svg {
+  width: min(29px, 96%);
+}
+
 /* Colour from content: tinted by the album art. */
 .now-playing {
   position: relative;

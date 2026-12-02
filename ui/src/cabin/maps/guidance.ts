@@ -10,7 +10,11 @@
  * figures stay the game's own, matching its GPS, its jobs and the trip pill, rather than metres driven.
  */
 
+import type { RouteLane } from '../../shared/host'
+import { routeSection, type CoachAnchor, type Point, type RouteNode } from './route'
+
 export type TurnKind =
+  | 'straight'
   | 'slight-left'
   | 'left'
   | 'sharp-left'
@@ -31,6 +35,7 @@ export interface Maneuver {
   turn: TurnKind
   angle: number
   exit: number | null
+  lanes?: readonly RouteLane[]
 }
 
 /** What to do next: a turn, or arrive. */
@@ -47,6 +52,35 @@ export interface Guidance {
 /** A second step this close behind the first (metres, as the game counts them) is shown with it. */
 export const THEN_WITHIN = 400
 
+/** Use the same proximity as a city route (3:1) when a ramp connects two maneuvers. */
+const RAMP_WITHIN = THEN_WITHIN / 3
+
+interface GuidanceGeometry {
+  nodes: readonly RouteNode[]
+  paths: ReadonlyMap<number, Point[]>
+  shifts: ReadonlyMap<number, number>
+  activeEnd?: number | null
+  coachAnchors?: ReadonlyMap<number, CoachAnchor>
+}
+
+function closeOnRamp(first: Maneuver, second: Maneuver, geometry?: GuidanceGeometry): boolean {
+  const isFork = (turn: TurnKind) => turn.startsWith('keep-') || turn.startsWith('exit-')
+  if (!geometry || (!isFork(first.turn) && !isFork(second.turn))) return false
+  if (!geometry.nodes[first.node] || !geometry.nodes[second.node] || first.node >= second.node) return false
+  const stop = geometry.activeEnd
+  if (stop != null && second.node >= (geometry.coachAnchors?.get(stop)?.span ?? stop)) return false
+
+  let length = 0
+  for (const span of routeSection(geometry.nodes, geometry.paths, geometry.shifts, first.node, second.node)) {
+    if (span.length < 2) return false
+    for (let i = 1; i < span.length; i++) {
+      length += Math.hypot(span[i][0] - span[i - 1][0], span[i][1] - span[i - 1][1])
+    }
+    if (!(length <= RAMP_WITHIN)) return false
+  }
+  return true
+}
+
 const ARRIVE: Step = { kind: 'arrive' }
 
 /**
@@ -59,6 +93,7 @@ export function guidanceOf(
   maneuvers: readonly Maneuver[],
   next: number,
   distanceLeft: number,
+  geometry?: GuidanceGeometry,
 ): Guidance | null {
   if (distanceLeft <= 0 || distances.length === 0) return null
   const ahead = maneuvers.filter((maneuver) => maneuver.node >= next - 1)
@@ -70,7 +105,7 @@ export function guidanceOf(
   return {
     step: { kind: 'turn', maneuver: first },
     distance,
-    then: after[1] - distance <= THEN_WITHIN ? after[0] : null,
+    then: after[1] - distance <= THEN_WITHIN || (second && closeOnRamp(first, second, geometry)) ? after[0] : null,
   }
 }
 

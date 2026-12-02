@@ -16,6 +16,7 @@ export const strings: Strings = {
   then: '然後',
   arrive: '抵達目的地',
   turns: {
+    straight: '直行',
     'slight-left': '稍微左轉',
     left: '左轉',
     'sharp-left': '向左急轉',

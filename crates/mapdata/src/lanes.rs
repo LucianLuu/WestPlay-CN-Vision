@@ -26,6 +26,80 @@ pub const GAME_LANE: f32 = 4.5;
 /// central reservation, or a road whose line is beside its lanes.
 const NODE_SLACK: f32 = 2.0;
 
+/// A direction served by a lane at the entrance of a junction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaneDirection {
+    Left,
+    Straight,
+    Right,
+    UTurn,
+    KeepLeft,
+    KeepRight,
+}
+
+impl LaneDirection {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Straight => "straight",
+            Self::Right => "right",
+            Self::UTurn => "u-turn",
+            Self::KeepLeft => "keep-left",
+            Self::KeepRight => "keep-right",
+        }
+    }
+}
+
+/// One of the game's entrance lanes. Several directions can share its start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lane {
+    pub directions: Vec<LaneDirection>,
+    pub recommended: bool,
+}
+
+/// The driveable, recorded lanes, ordered left to right looking into the prefab. A lane is recommended
+/// if any of its curves reaches the route's exact exit, even when it also serves another exit.
+/// Stop following curves at the prefab's boundary. If no lane reaches the route, there is no guidance.
+pub(crate) fn guidance(
+    prefab: &Prefab,
+    from: usize,
+    to: usize,
+    direction: impl Fn(usize) -> LaneDirection,
+) -> Vec<Lane> {
+    if lanes_at(prefab, from).is_empty() {
+        return Vec::new();
+    }
+    let entrance = &prefab.nodes[from];
+    let scales = prefab.scales();
+    let allowed = |curve: usize| prefab.curves[curve].trucks && !scales.contains(&curve);
+    let inside = |curve| !prefab.nodes.iter().any(|node| node.curves_out.contains(&curve));
+    let mut lanes = Vec::new();
+    let mut exit_directions = vec![None; prefab.nodes.len()];
+    for first in prefab.entrance_lanes(from) {
+        let curves = reachable_while(prefab, &first, allowed, inside);
+        let reaches = |node: &crate::prefab::PrefabNode| node.curves_out.iter().any(|curve| curves.contains(curve));
+        let mut directions = Vec::new();
+        let mut recommended = false;
+        for (end, _) in prefab.nodes.iter().enumerate().filter(|(_, node)| reaches(node)) {
+            recommended |= end == to;
+            let way = *exit_directions[end].get_or_insert_with(|| direction(end));
+            if !directions.contains(&way) {
+                directions.push(way);
+            }
+        }
+        if !directions.is_empty() {
+            let start = prefab.curves[first[0]].start;
+            let side = right_of(entrance.direction, [start[0] - entrance.position[0], start[1] - entrance.position[1]]);
+            lanes.push((side, Lane { directions, recommended }));
+        }
+    }
+    if !lanes.iter().any(|(_, lane)| lane.recommended) {
+        return Vec::new();
+    }
+    lanes.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    lanes.into_iter().map(|(_, lane)| lane).collect()
+}
+
 /// Where the lanes at a prefab's node `node` are, in the prefab's space: the curves starting there (into
 /// the prefab) at their start, and those ending there (out of it) at their end. Nothing where any lies
 /// further from the node than one road's lanes could: some prefabs' nodes list lanes that aren't the
@@ -96,15 +170,32 @@ pub fn lanes_driven(prefab: &Prefab, at: usize, other: usize, entering: bool) ->
 
 /// Every curve reachable from `first` (themselves included), following where curves lead.
 fn reachable(prefab: &Prefab, first: &[usize]) -> Vec<usize> {
+    reachable_while(prefab, first, |_| true, |_| true)
+}
+
+fn reachable_while(
+    prefab: &Prefab,
+    first: &[usize],
+    allowed: impl Fn(usize) -> bool,
+    continues: impl Fn(usize) -> bool,
+) -> Vec<usize> {
     let mut seen = vec![false; prefab.curves.len()];
-    let mut stack: Vec<usize> = first.iter().copied().filter(|&curve| curve < seen.len()).collect();
+    let mut stack: Vec<usize> = first.iter().copied().filter(|&curve| curve < seen.len() && allowed(curve)).collect();
     let mut found = Vec::new();
     while let Some(curve) = stack.pop() {
         if std::mem::replace(&mut seen[curve], true) {
             continue;
         }
         found.push(curve);
-        stack.extend(prefab.curves[curve].next.iter().copied().filter(|&next| next < seen.len() && !seen[next]));
+        if continues(curve) {
+            stack.extend(
+                prefab.curves[curve]
+                    .next
+                    .iter()
+                    .copied()
+                    .filter(|&next| next < seen.len() && !seen[next] && allowed(next)),
+            );
+        }
     }
     found
 }

@@ -3402,14 +3402,32 @@ fn route_message_for(update: &RouteUpdate) -> String {
             .to_string()
         }
         RouteUpdate::Paths { id, paths, maneuvers, shifts, coach_anchors } => {
-            let maneuvers: Vec<serde_json::Value> = maneuvers
+            let maneuvers: Vec<_> = maneuvers
                 .iter()
-                .map(|(span, maneuver)| {
+                .map(|(span, maneuver, lanes)| {
                     let exit = match maneuver.turn {
                         Turn::Roundabout(exit) => Some(exit),
                         _ => None,
                     };
-                    serde_json::json!([span, maneuver.turn.name(), maneuver.angle.round(), exit])
+                    let mut turn = vec![
+                        serde_json::json!(span),
+                        serde_json::json!(maneuver.turn.name()),
+                        serde_json::json!(maneuver.angle.round()),
+                        serde_json::json!(exit),
+                    ];
+                    if !lanes.is_empty() {
+                        let lanes: Vec<_> = lanes
+                            .iter()
+                            .map(|lane| {
+                                (
+                                    lane.directions.iter().map(|direction| direction.name()).collect::<Vec<_>>(),
+                                    lane.recommended,
+                                )
+                            })
+                            .collect();
+                        turn.push(serde_json::json!(lanes));
+                    }
+                    turn
                 })
                 .collect();
             let shifts = rounded(shifts);
@@ -3923,6 +3941,7 @@ mod tests {
     fn route_messages_carry_the_nodes_and_the_progress() {
         use crate::route::{RouteNode, RouteUpdate};
         use westplay_mapdata::junctions::{CoachAnchor, Maneuver, Turn};
+        use westplay_mapdata::lanes::{Lane, LaneDirection};
         let node = RouteNode { position: [1.0, 2.0], height: 3.0, forward: [0.0, -1.0], uid: 7, distance_left: 1500.0 };
         assert_eq!(
             super::route_message_for(&RouteUpdate::Route {
@@ -3940,13 +3959,21 @@ mod tests {
                 id: 5,
                 paths: vec![(2, vec![[1.0, 2.0], [3.0, 4.0]])],
                 maneuvers: vec![
-                    (2, Maneuver { turn: Turn::Roundabout(3), angle: -89.6 }),
-                    (7, Maneuver { turn: Turn::ExitRight, angle: 17.2 }),
+                    (2, Maneuver { turn: Turn::Roundabout(3), angle: -89.6 }, vec![]),
+                    (
+                        7,
+                        Maneuver { turn: Turn::ExitRight, angle: 17.2 },
+                        vec![
+                            Lane { directions: vec![LaneDirection::Straight], recommended: false },
+                            Lane { directions: vec![LaneDirection::Straight, LaneDirection::Right], recommended: true },
+                            Lane { directions: vec![LaneDirection::Right], recommended: true },
+                        ],
+                    ),
                 ],
                 shifts: vec![(3, 6.5)],
                 coach_anchors: vec![CoachAnchor { node: 2, position: [3.0, 4.0], span: Some(2) }],
             }),
-            r#"{"coachAnchors":[[2,[3.0,4.0],2]],"id":5,"maneuvers":[[2,"roundabout",-90.0,3],[7,"exit-right",17.0,null]],"paths":[[2,[[1.0,2.0],[3.0,4.0]]]],"shifts":[[3,6.5]],"type":"routePaths"}"#
+            r#"{"coachAnchors":[[2,[3.0,4.0],2]],"id":5,"maneuvers":[[2,"roundabout",-90.0,3],[7,"exit-right",17.0,null,[[["straight"],false],[["straight","right"],true],[["right"],true]]]],"paths":[[2,[[1.0,2.0],[3.0,4.0]]]],"shifts":[[3,6.5]],"type":"routePaths"}"#
         );
         assert_eq!(super::route_message_for(&RouteUpdate::None), r#"{"id":null,"nodes":null,"type":"route"}"#);
     }
@@ -3955,7 +3982,7 @@ mod tests {
     fn the_routes_offered_carry_what_the_game_route_is_drawn_from() {
         use crate::route::{OfferedWays, RouteUpdate};
         use westplay_mapdata::junctions::{Junction, Ways};
-        let junction = Junction { span: 0, path: vec![[1.0, 2.0], [3.0, 4.0]], maneuver: None };
+        let junction = Junction { span: 0, path: vec![[1.0, 2.0], [3.0, 4.0]], maneuver: None, lanes: vec![] };
         let ways = Ways {
             junctions: vec![junction],
             shifts: vec![(1, 6.504)],

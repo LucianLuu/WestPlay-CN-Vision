@@ -14,6 +14,7 @@ export const strings: Strings = {
   then: 'Then',
   arrive: 'Arrive at destination',
   turns: {
+    straight: 'Continue straight',
     'slight-left': 'Bear left',
     left: 'Turn left',
     'sharp-left': 'Turn sharp left',

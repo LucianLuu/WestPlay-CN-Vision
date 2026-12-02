@@ -10,7 +10,9 @@ import {
   IS_DEMO,
   type KeybindAction,
   isInHost,
+  LANE_DIRECTIONS,
   postToHost,
+  type RouteLane,
   subscribeHostMessages,
   type Telemetry,
   type TrafficLight,
@@ -473,6 +475,18 @@ function isRoute(route: unknown): route is Route {
   return kind === 'home' || kind === 'dashboard' || (kind === 'app' && isReleasedApp(app))
 }
 
+/** A host can omit a lane row. Drop an incomplete row instead of displaying guessed directions. */
+function routeLanes(value: unknown): RouteLane[] | undefined {
+  const isLane = (lane: unknown): lane is RouteLane =>
+    Array.isArray(lane) &&
+    lane.length === 2 &&
+    Array.isArray(lane[0]) &&
+    lane[0].length > 0 &&
+    lane[0].every((turn) => LANE_DIRECTIONS.some((direction) => direction === turn)) &&
+    typeof lane[1] === 'boolean'
+  if (Array.isArray(value) && value.every(isLane) && value.some(([, recommended]) => recommended)) return value
+}
+
 /** Live data from the game. */
 export interface LiveState {
   telemetry: Telemetry | null
@@ -757,11 +771,12 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
       case 'routePaths': {
         const route = useLive.getState().route
         if (route?.id !== message.id) break
-        const maneuvers = message.maneuvers.map(([node, turn, angle, exit]) => ({
+        const maneuvers = message.maneuvers.map(([node, turn, angle, exit, lanes]) => ({
           node,
           turn: turn as TurnKind,
           angle,
           exit,
+          lanes: routeLanes(lanes),
         }))
         const shifts = new Map(message.shifts ?? [])
         const coachAnchors = new Map(message.coachAnchors?.map(([node, position, span]) => [node, { position, span }]))
