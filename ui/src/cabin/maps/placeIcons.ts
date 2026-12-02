@@ -35,6 +35,11 @@ const NAME_SEPARATOR = '|'
 /** The badge's diameter, and the room around it for its shadow, CSS pixels. */
 export const PLACE_ICON_SIZE = 50
 export const SHADOW_ROOM = 3
+
+/** Horizontal anchor of the pictogram in both a bare badge and an image with a place name. */
+export function placeBadgeCentre(iconScale: number): number {
+  return (SHADOW_ROOM + PLACE_ICON_SIZE / 2) * iconScale
+}
 /** Names: their type size, the gap from the badge, their halo, and how wide a line may grow before it
  * wraps (pixels). */
 const NAME_SIZE = 24
@@ -116,9 +121,8 @@ export function wrapName(name: string, measure: (text: string) => number, width:
   return [...wrapped.slice(0, lines - 1), wrapped.slice(lines - 1).join(' ')]
 }
 
-/** A place's icon as pixels, for `map.addImage(…, { pixelRatio })`. The badge's centre is
- * `SHADOW_ROOM + PLACE_ICON_SIZE / 2` from the image's left edge, halfway down. Its name at the player's text
- * size (`textScale`, state/textSize.ts), the badge as it is. */
+/** Draw the badge at the player's icon size and its optional name at the player's text size.
+ * The layer places the coordinates at `placeBadgeCentre(iconScale)` from the left, halfway down. */
 export function drawPlaceIcon(
   kind: PlaceKind,
   name: string | null,
@@ -126,8 +130,9 @@ export function drawPlaceIcon(
   pixelRatio: number,
   fontFamily: string,
   textScale = 1,
+  iconScale = 1,
 ): { width: number; height: number; data: Uint8Array } {
-  const badge = PLACE_ICON_SIZE + SHADOW_ROOM * 2
+  const badge = 2 * placeBadgeCentre(iconScale)
   const nameSize = NAME_SIZE * textScale
   const font = `600 ${nameSize}px ${fontFamily}`
   const measuring = document.createElement('canvas').getContext('2d')
@@ -147,15 +152,15 @@ export function drawPlaceIcon(
   const empty = { width: canvas.width, height: canvas.height, data: new Uint8Array(canvas.width * canvas.height * 4) }
   if (!context) return empty
   context.scale(pixelRatio, pixelRatio)
-  const centre = { x: SHADOW_ROOM + PLACE_ICON_SIZE / 2, y: height / 2 }
-  const radius = PLACE_ICON_SIZE / 2 - 1
+  const centre = { x: badge / 2, y: height / 2 }
+  const radius = (PLACE_ICON_SIZE / 2 - 1) * iconScale
 
   // The badge: its colour, a touch lighter at the top, on a soft shadow, with a hairline edge; round, or a
   // rounded square of the same size.
   context.save()
   context.shadowColor = 'rgb(0 0 0 / 0.35)'
-  context.shadowBlur = 3
-  context.shadowOffsetY = 1
+  context.shadowBlur = 3 * iconScale
+  context.shadowOffsetY = iconScale
   const outlined = OUTLINED.has(kind)
   const fill = context.createLinearGradient(0, centre.y - radius, 0, centre.y + radius)
   fill.addColorStop(0, outlined ? OUTLINE_FILL[appearance] : towards(COLOURS[kind], 255, 0.18))
@@ -172,12 +177,12 @@ export function drawPlaceIcon(
   context.restore()
   if (outlined) {
     context.beginPath()
-    context.arc(centre.x, centre.y, radius - OUTLINE_WIDTH / 2, 0, Math.PI * 2)
+    context.arc(centre.x, centre.y, radius - OUTLINE_WIDTH * iconScale / 2, 0, Math.PI * 2)
     context.strokeStyle = COLOURS[kind]
-    context.lineWidth = OUTLINE_WIDTH
+    context.lineWidth = OUTLINE_WIDTH * iconScale
   } else {
     context.strokeStyle = 'rgb(0 0 0 / 0.18)'
-    context.lineWidth = 1
+    context.lineWidth = iconScale
   }
   context.stroke()
 
@@ -188,7 +193,7 @@ export function drawPlaceIcon(
   glyph.height = canvas.height
   const pen = glyph.getContext('2d')
   if (pen) {
-    const scale = (PLACE_ICON_SIZE * 0.62) / 24
+    const scale = (PLACE_ICON_SIZE * iconScale * 0.62) / 24
     pen.scale(pixelRatio, pixelRatio)
     pen.translate(centre.x - 12 * scale, centre.y - 12 * scale)
     pen.scale(scale, scale)

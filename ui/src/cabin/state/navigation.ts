@@ -44,8 +44,7 @@ const SIDEBAR_SLOTS: readonly (readonly AppId[])[] = [
   ['settings', 'safari'],
 ]
 
-/** At most this many: the last slots (the truck, Settings and Safari) only where the screen has room
- * (`ScreenProfile.recents`). */
+/** The sidebar can show up to one app from each released group that fits. */
 export const SIDEBAR_SLOT_COUNT = SIDEBAR_SLOTS.length
 
 /** The sidebar's apps: each slot's last used (`recents`, newest first) or its first, at most `room`. */

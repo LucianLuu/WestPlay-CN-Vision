@@ -29,7 +29,6 @@ describe('screenProfile', () => {
     expect(screenProfile('scania-2025-advanced', scaniaS)).toMatchObject({
       oemStrip: 'scania-2025',
       scale: 0.78,
-      recents: 4,
     })
     expect(screenProfile('scania-2025', scaniaS).scale).toBe(0.9)
     // Its 7" screen: tuned larger (a small screen), while another truck on the stock screen isn't tuned.

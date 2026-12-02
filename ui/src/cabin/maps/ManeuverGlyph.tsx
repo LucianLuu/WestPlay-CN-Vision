@@ -57,6 +57,8 @@ function glyph(step: Step) {
   const { turn, angle } = step.maneuver
   const stem = <path d="M24 44V26" />
   switch (turn) {
+    case 'straight':
+      return arrow([24, 44], [24, 9])
     case 'u-turn':
       return (
         <>

@@ -1,7 +1,8 @@
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { cameraBounds, type MapData } from './mapData'
-import { mapStyle } from './style'
+import { mapStyle, sizeMapSymbols } from './style'
+import { placeBadgeCentre } from './placeIcons'
 
 const data: MapData = {
   tiles: 'http://localhost/map/tiles-1/{z}/{x}/{y}.pbf',
@@ -21,6 +22,27 @@ const data: MapData = {
 }
 
 describe('the map style', () => {
+  it.each([0.65, 1, 1.55])('positions badges on the POI and keeps the road-sign zoom curve at %s', (scale) => {
+    const style = mapStyle('dark', data)
+    const map = { setLayoutProperty: vi.fn(), setPaintProperty: vi.fn() }
+    sizeMapSymbols(map, scale)
+    for (const layer of ['places-badges', 'places']) {
+      expect(map.setLayoutProperty).toHaveBeenCalledWith(layer, 'icon-offset', [-placeBadgeCentre(scale), 0])
+    }
+    expect(map.setLayoutProperty).toHaveBeenCalledWith('road-signs', 'icon-size', [
+      'interpolate', ['linear'], ['zoom'], 10, 0.9 * scale, 15, 1.25 * scale,
+    ])
+    for (const [key, changes] of [['layout', map.setLayoutProperty], ['paint', map.setPaintProperty]] as const) {
+      for (const [id, name, value] of changes.mock.calls) {
+        const layer = style.layers.find((candidate) => candidate.id === id)!
+        const properties = Reflect.get(layer, key)
+        if (!properties) throw new Error(`Missing ${key} on ${id}`)
+        Object.assign(properties, { [name]: value })
+      }
+    }
+    expect(validateStyleMin(style).map((error) => error.message)).toEqual([])
+  })
+
   // A style MapLibre refuses draws no map at all: the tunnels' colour wrapped round the dark map's zoom curve
   // did (a zoom curve may only be an expression's outermost), and the cab showed none (owner 2026-10-22).
   it.each(['light', 'dark'] as const)('is one MapLibre takes, in %s', (appearance) => {

@@ -8,6 +8,12 @@ export const COMPACT_CELL = { width: 136, icon: 84, gap: 8, labelPadding: 8, lab
 
 type Cell = typeof CELL
 
+/** Keep the space reserved for labels/padding; add the icon's change in width to the column. */
+export function homeCell(compact: boolean, iconScale: number): Cell {
+  const cell = compact ? COMPACT_CELL : CELL
+  return { ...cell, icon: cell.icon * iconScale, width: cell.width + cell.icon * (iconScale - 1) }
+}
+
 /** The lines a label may take. */
 export const LABEL_LINES = 2
 
@@ -36,9 +42,10 @@ export function pageSize(
   width: number,
   height: number,
   textScale = 1,
+  iconScale = 1,
 ): { columns: number; rows: number; compact: boolean } {
   const compact = rowsOf(CELL, height, 1) < 2
-  const cell = compact ? COMPACT_CELL : CELL
+  const cell = homeCell(compact, iconScale)
   return {
     columns: Math.max(1, Math.floor(width / cellWidth(cell, textScale))),
     rows: Math.max(1, Math.min(MOST_ROWS, rowsOf(cell, height, textScale))),

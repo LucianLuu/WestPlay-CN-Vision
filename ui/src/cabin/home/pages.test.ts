@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { CELL, cellHeight, pagesOf, pageSize, rowLayout, settlePage } from './pages'
+import { CELL, cellHeight, homeCell, pagesOf, pageSize, rowLayout, settlePage } from './pages'
 
 describe('pageSize', () => {
+  it('fits the actual icon and up to two lines of text while retaining the screen’s normal or compact grid', () => {
+    for (const [width, height] of [[895, 549], [1350, 780], [551, 402]]) {
+      const small = pageSize(width, height, 1.24, 0.65)
+      const large = pageSize(width, height, 1.24, 1.55)
+      expect(small.columns).toBeGreaterThan(large.columns)
+      expect(small.compact).toBe(large.compact)
+      const cell = homeCell(large.compact, 1.55)
+      const base = homeCell(large.compact, 1)
+      expect(cell.icon).toBeCloseTo(base.icon * 1.55)
+      const layout = rowLayout(cell, 1.24, height, large.columns, large.rows, Array(13).fill(2))
+      expect(layout.heights.every((row) => row >= cell.icon + cell.gap + cell.labelPadding + 2 * cell.labelLine * 1.24)).toBe(true)
+      expect(layout.heights.reduce((sum, h) => sum + h, 0) + layout.gap * (layout.rows - 1)).toBeLessThanOrEqual(height)
+    }
+  })
+
   it('fits 4 x 2 on the DAF and 5 x 2 on the Scania Smart Dash', () => {
     // The space right of the sidebar: 1078 x 656 on the 16:9 screen; 1114 x 638 or so at the Scania's scale.
     expect(pageSize(1078, 656)).toEqual({ columns: 4, rows: 2, compact: false })

@@ -91,9 +91,6 @@ export interface ScreenProfile {
   /** How large the sidebar's buttons (Home and Dashboard, the truck) are, their symbols with them, against their first
    * size ([`SIDEBAR_BUTTONS`] when not set): each stays as far from the sidebar's bottom at any size. */
   sidebarButtons?: number
-  /** How many of the sidebar's app slots fit (three when not set; `sidebarApps`, four at most): a tall screen's
-   * has room for the fourth, a short one's for fewer. */
-  recents?: number
   /** A short sidebar's spacing (page units), tighter than every other screen's so its apps stay in its middle clear of
    * the clock and the buttons: between the apps (shell.css: 18), the Home symbol from the bottom (58.67), and between
    * the truck and Home buttons' symbols (36). */
@@ -182,8 +179,6 @@ const PROFILES: readonly ProfileEntry[] = [
       // A small screen (about 15 cm across) shown at 254 x 157 pixels of the game's: everything about 1.7
       // times larger, for the same real size of text as on the DAF's screen (the Home grid has fewer columns).
       scale: 1.7,
-      // Three sidebar apps, as every screen's (owner 2026-11-13: "clearly enough space"; two since 2026-10-21, when
-      // its sidebar's buttons and spacing took more).
       // Its margin and the gaps between its panels smaller than every other screen's 16, for the room (owner
       // 2026-11-03).
       edge: 10,
@@ -199,8 +194,6 @@ const PROFILES: readonly ProfileEntry[] = [
       // tall). The 10.1"'s 0.9 by the screens' diagonals (0.78) would be 0.7, the same real size; at that,
       // Maps' small print was too small to read (owner 2026-10-21), so a little larger than the 10.1".
       scale: 0.78,
-      // Its sidebar is taller in the UI's own units: room for all four.
-      recents: 4,
     },
   },
   // Volvo FH 2021 and 2024: the whole screen, at the DAF's sizing until tuned in the cab (owner 2026-10-21).
@@ -230,10 +223,9 @@ const PROFILES: readonly ProfileEntry[] = [
   // Volvo FH's of its size.
   { layout: 'scania-touring', profile: { name: 'Scania Touring', oemStrip: null, scale: 1 } },
   // The MAN Lion's Coach's 15.7 x 9.6 cm: at the DAF's 1 everything too small, at its real size (1.43) far too large
-  // (owner 2026-11-12, 13). At 1.2, chosen by eye in the cab preview: three columns of apps. Two sidebar apps (owner
-  // 2026-11-13, after seeing three).
-  { layout: 'man-lions-24', profile: { name: "MAN Lion's Coach (2024)", oemStrip: null, scale: 1.2, recents: 2 } },
-  { layout: 'volvo-9700-dd', profile: { name: 'Volvo 9700 DD', oemStrip: null, scale: 1.2, recents: 2 } },
+  // (owner 2026-11-12, 13). At 1.2, chosen by eye in the cab preview: three columns of apps.
+  { layout: 'man-lions-24', profile: { name: "MAN Lion's Coach (2024)", oemStrip: null, scale: 1.2 } },
+  { layout: 'volvo-9700-dd', profile: { name: 'Volvo 9700 DD', oemStrip: null, scale: 1.2 } },
     { layout: 'man-tgx-2020', profile: { name: 'MAN TGX 2020', oemStrip: null, scale: 1 } },
 ]
 

@@ -73,8 +73,9 @@
 }
 
 .app img {
-  width: 138px;
-  height: 138px;
+  flex: none;
+  width: var(--home-icon-size);
+  height: var(--home-icon-size);
   filter: var(--shadow-icon-large);
 }
 
@@ -102,11 +103,6 @@
 /* Compact (pages.ts: a short screen, where full-size cells don't fit two rows): smaller icons and names. */
 .home-pages.compact .app {
   gap: 8px;
-}
-
-.home-pages.compact .app img {
-  width: 84px;
-  height: 84px;
 }
 
 .home-pages.compact .label {

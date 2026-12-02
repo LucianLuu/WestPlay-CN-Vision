@@ -225,7 +225,7 @@ export function RadioApp() {
                 aria-label={t('关闭提示', 'Dismiss')}
                 onClick={() => useRadio.setState({ notice: null })}
               >
-                ×
+                <span data-cabin-icon aria-hidden>×</span>
               </button>
             </div>
           )}
@@ -365,7 +365,7 @@ export function RadioApp() {
                     <span>
                       {t('地区', 'Region')}: {activeRegion}
                     </span>
-                    <span aria-hidden>⌄</span>
+                    <span data-cabin-icon aria-hidden>⌄</span>
                   </button>
 
                   {state.categories.length > 0 && (
@@ -495,7 +495,7 @@ export function RadioApp() {
                     disabled={state.page <= 1}
                     onClick={() => void loadRadioList(state.page - 1)}
                   >
-                    ‹ {t('上一页', 'Previous')}
+                    <span data-cabin-icon aria-hidden>‹</span> {t('上一页', 'Previous')}
                   </button>
                   <span>
                     {state.page} / {pages}
@@ -506,7 +506,7 @@ export function RadioApp() {
                     disabled={state.page >= pages}
                     onClick={() => void loadRadioList(state.page + 1)}
                   >
-                    {t('下一页', 'Next')} ›
+                    {t('下一页', 'Next')} <span data-cabin-icon aria-hidden>›</span>
                   </button>
                 </nav>
               )}

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use crate::maps::PlayedMap;
 
 use westplay_mapdata::junctions::{self, CoachAnchor, Junctions, Maneuver};
+use westplay_mapdata::lanes::Lane;
 use westplay_setup::map;
 pub use westplay_shared::game_route::RouteNode;
 use westplay_shared::game_route::{Layout, RouteReader, Update, locate_in_image};
@@ -54,7 +55,7 @@ pub enum RouteUpdate {
     Paths {
         id: u32,
         paths: Vec<(usize, Vec<[f32; 2]>)>,
-        maneuvers: Vec<(usize, Maneuver)>,
+        maneuvers: Vec<(usize, Maneuver, Vec<Lane>)>,
         shifts: Vec<(usize, f32)>,
         coach_anchors: Vec<CoachAnchor>,
     },
@@ -383,13 +384,14 @@ fn resolve_junctions(pending: Receiver<Job>, sender: Sender<RouteUpdate>, played
                                     );
                                 }
                             }
-                            let maneuvers = found
-                                .junctions
-                                .iter()
-                                .filter_map(|junction| Some((junction.span, junction.maneuver?)))
-                                .collect();
-                            let paths =
-                                found.junctions.into_iter().map(|junction| (junction.span, junction.path)).collect();
+                            let mut paths = Vec::with_capacity(found.junctions.len());
+                            let mut maneuvers = Vec::new();
+                            for junction in found.junctions {
+                                if let Some(maneuver) = junction.maneuver {
+                                    maneuvers.push((junction.span, maneuver, junction.lanes));
+                                }
+                                paths.push((junction.span, junction.path));
+                            }
                             let update = RouteUpdate::Paths {
                                 id,
                                 paths,

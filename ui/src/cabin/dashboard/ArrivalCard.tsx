@@ -151,7 +151,7 @@ export function ArrivalCard() {
           aria-label={folded ? text.nearby.expand : text.nearby.collapse}
           onClick={() => setFolded((away) => !away)}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
+          <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
             <path d={folded ? 'M6 9.5 12 15.5 18 9.5' : 'M6 14.5 12 8.5 18 14.5'} />
           </svg>
         </button>
