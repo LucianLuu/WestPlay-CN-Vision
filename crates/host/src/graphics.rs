@@ -1,10 +1,9 @@
-//! Which GPU the cab is drawn on. WebView2 draws on the GPU Windows lists first, which on most laptops is
-//! the integrated one, while the game runs on the other: every frame was then drawn on the weak GPU and
-//! copied across to the game's. So WestPlay picks the GPU and tells WebView2 (Chromium's
-//! `--use-adapter-luid`, its LUID's two halves in decimal: measured with Edge, the same engine, moving its
-//! drawing from one GPU to another): the game's once it runs, before that Windows' high-performance GPU; or
-//! the one the player chose in the companion, if it's there. A different GPU than the one WebView2 was
-//! started on takes starting WebView2 again (lib.rs ends the host's run with [`GpuChanged`]).
+//! Which GPU the cab is drawn on. Normally nobody: WebView2 draws on whatever Windows lists first, and the
+//! frames are copied across if the game sits on another card. WestPlay only names a GPU when the player chose
+//! one in the companion (a serial of the same card draws it on that card). It no longer picks the game's or
+//! Windows' high-performance card on its own: drawing on the card the game runs on competes with the game
+//! for it, which cost players frames (2026-12-03). A different GPU than the one WebView2 was started on takes
+//! starting WebView2 again (lib.rs ends the host's run with [`GpuChanged`]).
 
 use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{
@@ -57,17 +56,11 @@ pub fn same(a: LUID, b: LUID) -> bool {
     (a.HighPart, a.LowPart) == (b.HighPart, b.LowPart)
 }
 
-/// The GPU to draw the cab on: the player's `chosen` one if it's among `adapters`; otherwise the `game`'s
-/// once it's known; otherwise the one it's drawn on now (`current`), so the game closing changes nothing;
-/// otherwise the first (Windows' high-performance GPU). `None` without any GPU listed.
-pub fn choose(chosen: Option<&str>, game: Option<LUID>, current: Option<LUID>, adapters: &[Adapter]) -> Option<LUID> {
-    let listed = |luid: LUID| adapters.iter().any(|a| same(a.luid, luid)).then_some(luid);
-    chosen
-        .and_then(|id| adapters.iter().find(|a| a.id == id))
-        .map(|a| a.luid)
-        .or_else(|| game.and_then(listed))
-        .or_else(|| current.and_then(listed))
-        .or_else(|| adapters.first().map(|a| a.luid))
+/// The GPU to draw the cab on: the player's `chosen` one, and only it. `None` (Windows' own choice) for
+/// nothing chosen, or a chosen card that's gone: WestPlay never picks one by itself, so it never draws on
+/// the game's card unless asked to.
+pub fn choose(chosen: Option<&str>, adapters: &[Adapter]) -> Option<LUID> {
+    chosen.and_then(|id| adapters.iter().find(|a| a.id == id)).map(|a| a.luid)
 }
 
 /// The browser argument that has WebView2 draw on `luid`.
@@ -117,22 +110,18 @@ mod tests {
     }
 
     #[test]
-    fn picks_the_players_choice_then_the_games_then_keeps_its_own() {
+    fn picks_only_the_players_choice_and_never_one_of_its_own() {
         let gpus = gpus();
-        let (nvidia, radeon) = (Some(luid(0x10e61)), Some(luid(0x11deb)));
-        let pick = |chosen, game, current| choose(chosen, game, current, &gpus).map(|l| l.LowPart);
-        // Before the game: Windows' high-performance GPU.
-        assert_eq!(pick(None, None, None), Some(0x10e61));
-        // The game on the Radeon: there too.
-        assert_eq!(pick(None, radeon, nvidia), Some(0x11deb));
-        // The game gone: where it is.
-        assert_eq!(pick(None, None, radeon), Some(0x11deb));
-        // The player's choice wins, even over the game's.
-        assert_eq!(pick(Some("1002:164e:00000000:197"), nvidia, nvidia), Some(0x11deb));
-        // A chosen GPU that's gone (unplugged), or a LUID not listed (a stale one): WestPlay picks.
-        assert_eq!(pick(Some("10de:0000:00000000:1"), radeon, None), Some(0x11deb));
-        assert_eq!(pick(None, Some(luid(0x99)), Some(luid(0x98))), Some(0x10e61));
-        assert_eq!(choose(None, None, None, &[]), None);
+        let pick = |chosen: Option<&str>| choose(chosen, &gpus).map(|l| l.LowPart);
+        // Nothing chosen: Windows' own choice, which is WebView2's default.
+        assert_eq!(pick(None), None);
+        // The player's choice.
+        assert_eq!(pick(Some("1002:164e:00000000:197")), Some(0x11deb));
+        assert_eq!(pick(Some("10de:2702:00000000:161")), Some(0x10e61));
+        // A chosen GPU that's gone (unplugged), or an id not listed: nothing, not a pick of WestPlay's.
+        assert_eq!(pick(Some("10de:0000:00000000:1")), None);
+        assert_eq!(choose(None, &[]), None);
+        assert_eq!(choose(Some("1002:164e:00000000:197"), &[]), None);
     }
 
     #[test]

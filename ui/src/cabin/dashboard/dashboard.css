@@ -113,6 +113,19 @@
   gap: 0;
 }
 
+.widget-slot.open:has(> .guidance-widget) {
+  flex-grow: var(--icon-scale, 1);
+  min-height: min-content;
+}
+
+/*
+  The card with lanes keeps the size it always had (owner 2026-12-01: 「改回原版圆角矩形大小，不要长条」): the lane
+  strip comes in its own mini size inside it, and the card's padding and numbers stay as they were.
+*/
+.guidance-widget.guidance-has-lanes > .lane-strip {
+  margin-top: 8px;
+}
+
 /* Colour from content: tinted by the album art. */
 .now-playing {
   position: relative;

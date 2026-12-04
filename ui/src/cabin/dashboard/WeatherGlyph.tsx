@@ -3,7 +3,7 @@ import type { WeatherSymbol } from './weather'
 /** The weather's symbol: WestPlay's own drawing, in the colours of the sky (a sun, a moon, a rain cloud). */
 export function WeatherGlyph({ symbol, size }: { symbol: WeatherSymbol; size: number }) {
   return (
-    <svg className={`weather-glyph ${symbol}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden>
+    <svg data-cabin-icon className={`weather-glyph ${symbol}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden>
       {symbol === 'sun' && (
         <g>
           <circle cx="32" cy="32" r="12" fill="#ffcc00" />

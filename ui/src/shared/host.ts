@@ -131,6 +131,41 @@ export interface JobInfo {
   income: number
 }
 
+/** The SDK's `bus_job`: where the coach is in a passenger itinerary (`stageCount` 0: no passenger job). It has
+ * only the legs' count and the one being driven; where they go and when each is due comes from the player's
+ * save ([`CoachSchedule`]). */
+export interface CoachJob {
+  /** How many legs the itinerary has. */
+  stageCount: number
+  /** The leg being driven, 0-based. */
+  currentStage: number
+}
+
+/** One leg of a passenger itinerary, as the player's save has it. */
+export interface CoachStage {
+  /** The stops it runs between, as the game names them (`bus_stop.city.marseille`). */
+  source: string
+  target: string
+  /** Those stops as the game shows them, in the game's language (`马赛`, `苏黎世西区`); the token's last part
+   * when its text hasn't got them. */
+  sourceName: string
+  targetName: string
+  /** Kilometres the leg is planned over, and how many the save counts driven (metres). */
+  distance: number
+  travelled: number
+  /** Minutes the game gives the leg. */
+  stageTime: number
+  /** When it's due on the game's clock (`departure_time` plus `stageTime`, the minutes the game's route advisor
+   * counts down to); `null` before the leg has started, or when the game hasn't said. */
+  due: number | null
+}
+
+/** A passenger itinerary from the player's save: the legs, and the one being driven. */
+export interface CoachSchedule {
+  stage: number
+  stages: CoachStage[]
+}
+
 /** What a keybind does: the music's volume a step up or down, or it paused or played on; or, a volume key held
  * (two seconds: owner 2026-11-03), the next song or the one before (or the song's start, past its first seconds);
  * `clusterToggle` the cluster's own key (I) flipping what its middle shows, the map or the song Now Playing. */
@@ -149,6 +184,7 @@ export type HostMessage =
   | { type: 'guidance'; line: string }
   | { type: 'truck'; data: TruckInfo }
   | { type: 'job'; data: JobInfo }
+  | { type: 'coach'; data: CoachJob; schedule?: CoachSchedule | null }
   /** `null` until the game has drawn a WestPlay screen. Checked against the known ids on arrival. */
   | { type: 'screen'; layout: string | null }
   /** The settings the page applies: whether the truck's own strip stays beside WestPlay

@@ -14,7 +14,8 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use westplay_mapdata::locale;
-use westplay_mapdata::save::{self, Garages};
+use westplay_mapdata::save::{self, BusSchedule, Garages};
+use westplay_mapdata::stops::StopNames;
 use westplay_setup::game::Kind;
 use westplay_setup::profiles::{self, find_mod, is_hvt_map};
 use westplay_setup::{game, places};
@@ -40,6 +41,11 @@ pub struct Player {
     /// The profile's units (Options › Regional settings): miles and mph (`true`), or kilometres and km/h;
     /// `None` when its options don't say.
     pub mph: Option<bool>,
+    /// The passenger job the save has (its stops, when each leg is due): the cab's timetable shows it, the
+    /// SDK's `bus_job` having only the leg's index.
+    pub bus: Option<BusSchedule>,
+    /// The names of that job's stops in the game's language (`bus_stop.viewpoints.chzurichw` › 苏黎世西区).
+    pub stops: Option<Arc<StopNames>>,
 }
 
 /// The speakers of the parts of the truck the SDK names (`None`: not found in the save, or no part with any).
@@ -80,6 +86,10 @@ impl PlayerWatch {
             let mut saved: Vec<SavedTruck> = Vec::new();
             let mut mod_files: Vec<PathBuf> = Vec::new();
             let mut found_from: Option<(TruckInfo, Option<SavedTruck>, Vec<PathBuf>)> = None;
+            // The passenger job's stops' names, in the game's language: read again when the language or the
+            // mods change (`stops_from`).
+            let mut stops: Option<Arc<StopNames>> = None;
+            let mut stops_from: Option<(String, usize, PathBuf)> = None;
             loop {
                 if let Some(played) = Kind::of_bridge(bridge.bridge().plugin.game.load(Ordering::Acquire))
                     && played != kind
@@ -125,12 +135,26 @@ impl PlayerWatch {
                             saved = fitted::saved_trucks(&units);
                             mod_files = found.into_iter().filter_map(|m| m.files).collect();
                             let config = options.as_deref().and_then(|file| std::fs::read_to_string(file).ok());
+                            let language = documents.as_deref().and_then(game_language);
+                            let bus = save::bus_schedule(&units);
+                            // Only a job's stops need names; they're read from the game's own text.
+                            if bus.is_some()
+                                && let (Some(game), Some(language)) = (game.as_ref(), language.as_deref())
+                            {
+                                let key = (language.to_owned(), mod_files.len(), game.dir.clone());
+                                if stops_from.as_ref() != Some(&key) {
+                                    stops = stop_names(game, &mod_files, language).map(Arc::new);
+                                    stops_from = Some(key);
+                                }
+                            }
                             let player = Player {
                                 garages: save::garages(&units),
                                 hvt_map,
-                                language: documents.as_deref().and_then(game_language),
+                                language,
                                 time_zones: config.as_deref().is_some_and(time_zones),
                                 mph: config.as_deref().and_then(mph),
+                                bus,
+                                stops: stops.clone(),
                             };
                             if sender.send(player).is_err() {
                                 return;
@@ -206,6 +230,33 @@ fn part_speakers(
 fn read_units(path: &Path) -> Result<Vec<westplay_mapdata::sii::Unit>, String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
     save::read(&data).map_err(|e| e.to_string())
+}
+
+/// The names of the passenger job's stops in `language`, from the game in `game` and its `mod_files` (in load
+/// order, so a mod's text replaces the game's).
+fn stop_names(game: &game::Game, mod_files: &[PathBuf], language: &str) -> Option<StopNames> {
+    use westplay_mapdata::archive::Archive;
+    use westplay_mapdata::files::{GameFiles, Mount};
+
+    let mut files = GameFiles::install(&game.dir).ok()?;
+    for path in mod_files {
+        if path.is_dir() {
+            files.mount(Mount::Folder(path.clone()));
+        } else if let Ok(archive) = Archive::open(path) {
+            files.mount(Mount::Archive(archive));
+        }
+    }
+    let started = Instant::now();
+    match StopNames::load(&files, language) {
+        Ok(names) => {
+            log!("stops: {} names ({language}) in {:.1} s", names.len(), started.elapsed().as_secs_f32());
+            Some(names)
+        }
+        Err(error) => {
+            log!("stops: {language} names couldn't be read: {error}");
+            None
+        }
+    }
 }
 
 /// The game's language, from its config (`uset g_lang_init "tr_tr"`).

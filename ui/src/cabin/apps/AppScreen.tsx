@@ -18,6 +18,7 @@ import { WebApp } from './web/WebAppScreen'
 import { YouTubeApp } from './youtube/YouTubeApp'
 import { setDark, setSite } from './youtube/youtube'
 import { VehicleApp } from './vehicle/VehicleApp'
+import { TimetableApp } from './timetable/TimetableApp'
 import { WeatherApp } from './weather/WeatherApp'
 import './apps.css'
 
@@ -112,6 +113,9 @@ function AppContent({ app }: { app: AppId }) {
     // The truck's own condition, from the game's telemetry.
     case 'vehicle':
       return <VehicleApp />
+    // The passenger timetable: the coach's remaining calls, on a passenger job only.
+    case 'timetable':
+      return <TimetableApp />
     case 'settings':
       return <SettingsApp />
     case 'weather':

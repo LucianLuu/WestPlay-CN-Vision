@@ -15,6 +15,8 @@ export const APP_IDS = [
   'calendar',
   // The truck's own condition, from the game's telemetry (apps/vehicle): no site behind it.
   'vehicle',
+  // The passenger timetable (apps/timetable): the coach's remaining legs, on a passenger job only.
+  'timetable',
   'weather',
   // Douyin and Kugou Music: slots of their own, each its site's own page (apps/web).
   'douyin',
@@ -43,6 +45,7 @@ export const APPS: Record<AppId, AppDefinition> = {
   messages: { id: 'messages', icon: 'messages' },
   calendar: { id: 'calendar', icon: 'calendar' },
   vehicle: { id: 'vehicle', icon: 'vehicle' },
+  timetable: { id: 'timetable', icon: 'timetable' },
   weather: { id: 'weather', icon: 'weather' },
   douyin: { id: 'douyin', icon: 'douyin' },
   kugou: { id: 'kugou', icon: 'kugou' },

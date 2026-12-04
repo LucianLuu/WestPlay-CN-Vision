@@ -17,6 +17,7 @@ export type AppIconRole =
   | 'calendar'
   | 'settings'
   | 'vehicle'
+  | 'timetable'
   | 'weather'
   | 'youtube'
   | 'youtubeMusic'
@@ -39,6 +40,8 @@ const FILES: Record<AppIconRole, string> = {
   settings: 'settings',
   // The Vehicle app's own: a truck's face, drawn flat (public/icons/westplay/vehicle.light.svg).
   vehicle: 'vehicle',
+  // The timetable's own: a clock over a pair of timetables (public/icons/westplay/timetable.light.svg).
+  timetable: 'timetable',
   weather: 'weather',
   youtube: 'bilibili',
   youtubeMusic: 'qq-music',

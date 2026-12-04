@@ -7,6 +7,8 @@ import {
   type GameWeather,
   hasTruck,
   type JobInfo,
+  type CoachJob,
+  type CoachSchedule,
   IS_DEMO,
   type KeybindAction,
   isInHost,
@@ -500,6 +502,11 @@ export interface LiveState {
   truck: TruckInfo | null
   /** The player's job (`null`: none). */
   job: JobInfo | null
+  /** The passenger job's leg (`null`: no passenger job): the SDK's `bus_job`. */
+  coach: CoachJob | null
+  /** The itinerary that leg belongs to, from the player's save (`null`: none read yet): its stops and when each
+   * leg is due, which the SDK's `bus_job` doesn't have. */
+  schedule: CoachSchedule | null
   /** The trailer hitched (`null`: none; its fields are empty when there is one it doesn't name). */
   trailer: TrailerInfo | null
   /** The kind of screen the game draws WestPlay on; `null` until it has drawn one. */
@@ -588,6 +595,8 @@ export const useLive = create<LiveState>()(() => ({
   telemetry: null,
   truck: previewTruck(),
   job: null,
+  coach: null,
+  schedule: null,
   trailer: null,
   screenLayout: previewLayout(),
   ownedGarages: [],
@@ -703,6 +712,13 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         break
       case 'job':
         useLive.setState({ job: message.data.active ? message.data : null })
+        break
+      case 'coach':
+        // A zero stage count: no passenger job (the app says there's no timetable to show).
+        useLive.setState({
+          coach: message.data.stageCount > 0 ? message.data : null,
+          schedule: message.data.stageCount > 0 ? (message.schedule ?? null) : null,
+        })
         break
       case 'trailer':
         // A trailer the game has nothing to say about (unhitched) comes with empty fields.

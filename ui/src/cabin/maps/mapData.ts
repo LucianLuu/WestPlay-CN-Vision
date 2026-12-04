@@ -159,6 +159,19 @@ function load(base: string, built: number | null): Promise<MapData | null> {
   return map
 }
 
+/** The map at `base`, each build of it loaded once, read by another page too (the cluster's, for its navigation
+ * map: `src/cluster/nav.tsx`). `built`: its build's stamp, `null` when unknown. */
+export function loadMapAt(base: string, built: number | null): Promise<MapData | null> {
+  return load(base, built)
+}
+
+/** Where the map shown is served from (its folder's absolute address), and which build: `null` while there's
+ * none, or the host hasn't said. */
+export function currentMapBase(): { base: string; built: number | null } | null {
+  const { base, built } = useMapFolder.getState()
+  return base ? { base, built } : null
+}
+
 /** The map shown now: `null` if there is none, `undefined` until it's known. */
 export function loadMapData(): Promise<MapData | null | undefined> {
   const { base, built } = useMapFolder.getState()

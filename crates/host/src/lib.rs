@@ -377,11 +377,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     std::thread::spawn(keep_plugins_up_to_date);
 
     let stage = Stage::new(westplay_shared::SCREEN_WIDTH, westplay_shared::FRAME_HEIGHT)?;
-    // The GPU the cab is drawn on (graphics.rs): the player's choice, the game's if it's running, or Windows'
-    // high-performance one. Every WebView of this run draws on it.
+    // The GPU the cab is drawn on (graphics.rs): the player's choice, and nothing else — WestPlay never
+    // picks one by itself, so it never draws on the game's card and fights it for it. Every WebView of
+    // this run draws on it.
     let mut adapters = graphics::adapters();
     let mut chosen_gpu = config.settings.get().graphics.gpu;
-    let cab_gpu = graphics::choose(chosen_gpu.as_deref(), game_adapter(&bridge), None, &adapters);
+    let cab_gpu = graphics::choose(chosen_gpu.as_deref(), &adapters);
     webview::draw_on(cab_gpu.map(graphics::browser_argument));
     if let Some(luid) = cab_gpu {
         log!("the cab is drawn on {}", graphics::name_of(luid, &adapters).unwrap_or_default());
@@ -499,6 +500,15 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let mut last_traffic_light: Option<traffic_lights::Light> = None;
     let mut last_truck: Option<TruckInfo> = None;
     let mut last_job: Option<JobInfo> = None;
+    // The passenger job's leg (the SDK's `bus_job`): the cab's timetable app shows where the coach is in its
+    // itinerary, and only while there is one. Sent again to a reloaded page.
+    let mut last_coach: Option<westplay_shared::CoachJob> = None;
+    // The same leg's stops and due time, from the player's save (the SDK's `bus_job` has neither): sent with
+    // the coach, and again when a newer save changes them.
+    let mut bus_schedule: Option<westplay_mapdata::save::BusSchedule> = None;
+    let mut last_bus: Option<westplay_mapdata::save::BusSchedule> = None;
+    // Those stops' names in the game's language, read with the schedule.
+    let mut stop_names: Option<std::sync::Arc<westplay_mapdata::stops::StopNames>> = None;
     let mut last_trailer: Option<TrailerInfo> = None;
     let mut last_layout: Option<u32> = None;
     // The game's menu gone while it's still paused (`camera::MenuGone`), and as last told to the page.
@@ -1158,9 +1168,10 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             }
             let wanted = game_adapter(&bridge);
             status.game_adapter = wanted.and_then(|luid| graphics::name_of(luid, &adapters));
-            // The cab on another GPU than it's drawn on (the game's, or the player's choice): WebView2 is
-            // started again on it.
-            let cab_wanted = graphics::choose(chosen_gpu.as_deref(), wanted, cab_gpu, &adapters);
+            // The cab on another GPU than it's drawn on (the player's choice): WebView2 is started again on
+            // it. The game's GPU is only reported: WestPlay doesn't follow it any more, so it never takes
+            // the game's card for itself.
+            let cab_wanted = graphics::choose(chosen_gpu.as_deref(), &adapters);
             if let (Some(now), Some(next)) = (cab_gpu, cab_wanted)
                 && !graphics::same(now, next)
             {
@@ -1538,6 +1549,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         }
 
         while let Ok(player) = player_watch.updates.try_recv() {
+            bus_schedule = player.bus.clone();
+            stop_names = player.stops.clone();
             player_messages = player_messages_for(&player);
             for message in &player_messages {
                 let _ = webview.post_json(message);
@@ -1571,6 +1584,8 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                     last_truck = None;
                     last_job = None;
                     last_trailer = None;
+                    last_coach = None;
+                    last_bus = None;
                     last_layout = None;
                     typing_state = None;
                     let route = route_message
@@ -2994,6 +3009,40 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             {
                 last_job = Some(job);
                 let message = serde_json::json!({ "type": "job", "data": job });
+                let _ = webview.post_json(&message.to_string());
+            }
+            // The passenger job's leg: the game's `bus_job`, stage 0 of N until the coach has made all its stops.
+            if let Some(coach) = plugin.coach_job.read()
+                && (last_coach != Some(coach) || last_bus != bus_schedule)
+            {
+                last_coach = Some(coach);
+                last_bus = bus_schedule.clone();
+                let message = serde_json::json!({
+                    "type": "coach",
+                    "data": coach,
+                    "schedule": bus_schedule.as_ref().map(|bus| {
+                        // The game's own name for a stop, else the token's last part (`chzurichw`).
+                        let name = |stop: &str| -> String {
+                            stop_names
+                                .as_deref()
+                                .and_then(|names| names.stop(stop))
+                                .map_or_else(|| stop.rsplit('.').next().unwrap_or(stop).to_owned(), str::to_owned)
+                        };
+                        serde_json::json!({
+                            "stage": bus.stage,
+                            "stages": bus.stages.iter().map(|stage| serde_json::json!({
+                                "source": stage.source,
+                                "sourceName": name(&stage.source),
+                                "target": stage.target,
+                                "targetName": name(&stage.target),
+                                "distance": stage.distance,
+                                "travelled": stage.travelled,
+                                "stageTime": stage.stage_time,
+                                "due": stage.due(),
+                            })).collect::<Vec<_>>(),
+                        })
+                    }),
+                });
                 let _ = webview.post_json(&message.to_string());
             }
             // The trailer hitched (empty fields when there is none): the app shows its wear and its cargo's

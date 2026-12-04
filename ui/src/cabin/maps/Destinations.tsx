@@ -32,7 +32,7 @@ const NEARBY: DestinationKind[] = ['fuel', 'parking', 'service', 'hotel', 'compa
 const WHERE_STEP = 250
 
 /** Where the truck is (lng, lat), to the nearest `WHERE_STEP` (the lists don't redraw with every metre). */
-function useTruckAt(): [number, number] | null {
+export function useTruckAt(): [number, number] | null {
   const at = useLive(
     useShallow((state) => {
       const t = state.telemetry
@@ -260,7 +260,7 @@ function detourText(seconds: number, text: Strings, scale: number): string {
 const AHEAD_RESULTS = 40
 
 /** Places in a list; with `along` (on a route), each one's distance is how far along the route it is. */
-function PlaceList({
+export function PlaceList({
   places,
   from,
   along,
@@ -333,7 +333,7 @@ function PlaceRow({
   )
 }
 
-function PlaceCard({
+export function PlaceCard({
   place,
   from,
   along,
@@ -558,7 +558,7 @@ async function stopAdded(
 }
 
 /** What the game's answer means for the player, when it wasn't done. */
-function answerText(answer: RouteAnswer, text: Strings): string {
+export function answerText(answer: RouteAnswer, text: Strings): string {
   switch (answer) {
     case 'alreadyThere':
       return text.destinations.alreadyThere
@@ -581,7 +581,7 @@ function answerText(answer: RouteAnswer, text: Strings): string {
 
 function BackGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M15 5 8 12l7 7" />
     </svg>
   )

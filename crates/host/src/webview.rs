@@ -1321,11 +1321,11 @@ fn create_environment(user_data: &Path, autoplay: bool) -> Result<ICoreWebView2E
     // 2026-11-30 晚：那台机器是 RTX 4080 + AMD 核显（9800X3D）的双显卡，显示器接在 4080 上。Chromium 的
     // GPU 进程默认跟着系统“节能”偏好走，落在核显上，于是这一页每一帧都得从核显拷到 4080 上合成：平时就只有
     // 7 帧/秒，视频一进来（1080p 大纹理）这件拷贝直接垮掉，抓帧一次都不回调。开发机只有一块显卡，复现不了。
-    // `--force-high-performance-gpu`（gpu_switches.cc）让 Chromium 自己按高性能挑显卡（DXGI 的 preference），
-    // 和宿主合成用同一块，不用再跨显卡拷。单显卡机器上等于没写。
+    // 当时加过 `--force-high-performance-gpu`（gpu_switches.cc）让 Chromium 自己按高性能挑显卡。
+    // 2026-12-03 撤掉：它让 WestPlay 常驻游戏那块独显，和游戏抢显卡，游戏反而掉帧（作者实测）。现在
+    // Chromium 按系统默认挑，谁都不抢；要用哪块由玩家在设置里选（graphics.rs），没选就不指定。
     let mut arguments = "--disable-features=CalculateNativeWinOcclusion \
                          --disable-direct-composition-video-overlays \
-                         --force-high-performance-gpu \
                          --disable-background-timer-throttling \
                          --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
         .to_string();

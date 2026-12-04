@@ -3,9 +3,10 @@
 
   这份 companion 是 3.0 的 dist，源码不在本仓、`ui/dist` 也不进 git，改不了它的组件，
   所以只能在打包好的 bundle 上做**定点的字符串替换**：每一条替换都要求目标串在文件里
-  唯一出现，命中数不对就整体失败、不落盘（避免半修状态）。
+  唯一出现，命中数不对就整体失败、不落盘（避免半修状态）。每条替换先看「已修好」的
+  结果串在不在，在就跳过，所以重复跑是安全的。
 
-  修四件事（owner 2026-11-28）：
+  修的事（owner 2026-11-28，2026-12-03 按现在的 bundle 重写）：
   1. 新手引导里的三个登录步，全部换成本产品的站点：
      - 「YouTube」步 → 「哔哩哔哩」（`kr`）：登录态、登录/退出都走宿主的 `bilibili_*`；
      - 「登录 Spotify」步 → 「登录网易云音乐」（`Ar.spotify`）：走 `netease_*`；
@@ -14,36 +15,26 @@
      按了没反应；演示屏的路由本来就给了这三个槽位（`youtube` → 哔哩哔哩、
      `spotify` → 网易云音乐、`youtubeMusic` → QQ 音乐），跟着一起就对了。
   2. 这几步底部按钮的文案：3.0 那份词条里 `accounts` 少了 `notNow`（CN 版新增三个站点时
-     漏掉的），`a?l.continue:u.notNow` 取到 undefined，按钮就是个空白的灰圆 —— 这就是
-     用户截图二圈出来的那个。兜底成「跳过」（signedIn 时仍用词条里的「继续」）。
-  3. 账号页第一行 `Bilibili` → `哔哩哔哩`。
-  4. 引导步里 row 名硬编码的 `YouTube` → `哔哩哔哩`。
-  5. 账号页补上两行（owner 2026-11-28 那天接着说）：`酷狗音乐`（`kugou_*`，登录是宿主在 PC 上
-     弹一个独立窗口，里面是层自己出的二维码 `/kugou/login`）和 `Apple Music`（`apple_music_*`，
-     宿主本来就有这几个命令，3.0 的账号页去掉过）。它们的登录态：酷狗来自宿主状态里的
-     `kugouSignedIn`（层的 `/kugou/health`），Apple Music 还是 `appleMusicSignedIn`。
+     漏掉的），`a?l.continue:u.notNow` 取到 undefined，按钮就是个空白的灰圆。兜底成
+     「跳过」（signedIn 时仍用词条里的「继续」）。
+  3. 账号页第一行 `Bilibili` → `哔哩哔哩`，引导步里 row 名硬编码的 `YouTube` → `哔哩哔哩`。
+  4. 账号页的「酷狗音乐」一行：词条是占位的空串（`finishInWindow:``,signingIn:{title:``…}`），
+     行里只有个名字；补上中文词条，登录态取 `webLogins.kugou`。
+
+  这两件事（1 与 4）在 3.0.6/3.0.7 的流水线里丢过：`patch-companion.mjs` 只按
+  `panel-patches.json` 打账号页/爱发电那批，引导步与酷狗词条不在表里。所以构建脚本
+  （`tools/scripts/build-*.ps1`）在 `npm run build:release` 之后要跑一遍本脚本。
 
   用法：
     pwsh -File tools/scripts/patch-companion-onboarding.ps1                    # 改仓库 ui/dist
     pwsh -File tools/scripts/patch-companion-onboarding.ps1 -Path <file>       # 改指定 bundle
-    pwsh -File tools/scripts/patch-companion-onboarding.ps1 -Restore           # 从 .before-cn-guide 还原
-  重复跑是安全的：已经打过补丁的文件会以「已修补」直接退出。
 #>
 param(
-  [string]$Path = (Join-Path $PSScriptRoot '..\..\ui\dist\assets\companion-BB_QWF30.js'),
-  [switch]$Restore
+  [string]$Path = (Join-Path $PSScriptRoot '..\..\ui\dist\assets\companion-BB_QWF30.js')
 )
 
 $ErrorActionPreference = 'Stop'
 $Path = (Resolve-Path -LiteralPath $Path).Path
-$backup = "$Path.before-cn-guide"
-
-if ($Restore) {
-  if (-not (Test-Path -LiteralPath $backup)) { throw "没有备份可还原：$backup" }
-  Copy-Item -LiteralPath $backup -Destination $Path -Force
-  Write-Output "已还原 $Path（$((Get-Item -LiteralPath $Path).Length) 字节）"
-  return
-}
 
 $text = [IO.File]::ReadAllText($Path)
 
@@ -76,22 +67,21 @@ $nameAfter = 'ni={bilibili:{name:`哔哩哔哩`,'
 $wordNameBefore = 'bilibili:{title:`Bilibili`,sub:`登录后'
 $wordNameAfter = 'bilibili:{title:`哔哩哔哩`,sub:`登录后'
 
-# 5. 账号页补「酷狗音乐」「Apple Music」两行。服务的登录态取自宿主状态：酷狗是 `kugouSignedIn`
-#    （层的 `/kugou/health`），Apple Music 还是 `appleMusicSignedIn`（宿主本来就有这几个命令）。
-#    酷狗没有网页登录页（层的 `/kugou/qr` 只答 JSON），所以它的「登录」是让车机屏幕把酷狗应用
-#    开起来、用它自己的二维码（宿主收到 `kugou_sign_in` 后通知车机，`state/store.ts` 的 `case 'kugou'`）。
-$servicesBefore = 'words:e=>e.accounts.qqMusic}},ri=[`bilibili`,`netease`,`qqMusic`];'
-$servicesAfter = 'words:e=>e.accounts.qqMusic},kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.spotify,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:e=>e?.webLogins?.kugou?.signingIn??!1,words:e=>e.accounts.kugou},appleMusic:{name:`Apple Music`,app:`music`,glow:W.music,signIn:()=>k(`apple_music_sign_in`),signOut:()=>k(`apple_music_sign_out`),signingIn:e=>e?.appleMusicSigningIn??!1,words:e=>e.appleMusic}},ri=[`bilibili`,`netease`,`qqMusic`,`kugou`,`appleMusic`];'
+# 5. 账号页「酷狗音乐」一行的词条：现在是占位空串，补中文。
+#    酷狗没有网页登录页（层的 `/kugou/qr` 只答 JSON），所以它的「登录」是让车机屏幕把酷狗 App
+#    开起来、用它自己的二维码；登录态取 `webLogins.kugou`。
+$kugouStepBefore = 'kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.youtube,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:()=>!1,words:()=>({finishInWindow:``,signingIn:{title:``,text:``}})}'
+$kugouStepAfter = 'kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.youtube,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:e=>e?.webLogins?.kugou?.signingIn??!1,words:()=>({title:`酷狗音乐`,sub:`登录后在卡车屏幕上播放自己的歌单和收藏。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在车机屏幕上用酷狗音乐 App 扫码登录`,signingIn:{title:`登录`,text:`请在车机屏幕上的酷狗音乐里扫码`}})}'
 
-$accountsListBefore = 'function De(e){return{bilibili:e?.webLogins?.bilibili?.signedIn??null,netease:e?.webLogins?.netease?.signedIn??null,qqMusic:e?.webLogins?.qqMusic?.signedIn??null}}'
-$accountsListAfter = 'function De(e){return{bilibili:e?.webLogins?.bilibili?.signedIn??null,netease:e?.webLogins?.netease?.signedIn??null,qqMusic:e?.webLogins?.qqMusic?.signedIn??null,kugou:e?.kugouSignedIn??null,appleMusic:e?.appleMusicSignedIn??null}}'
+# 6. 「关于」页的版本号：3.0 那份从 lazy chunk `app-B1Rt6EbS.js` 的 `getVersion()` 取，
+#    而 vendor 只发了 5 个文件、这个 chunk 不在，取不到就成了空行（`re()` 的 catch 给空串）。
+#    改成问宿主：`app_version`（`app/src/main.rs`）答 Cargo.toml 里的版本，数字永远跟着包走。
+$versionBefore = 'function re(){return O?D(()=>import(`./app-B1Rt6EbS.js`).then(e=>e.getVersion()),[]):Promise.resolve(`3.0.0-beta.1`)}'
+$versionAfter = 'function re(){return k(`app_version`).catch(()=>``)}'
 
-$checksBefore = 'k(`qq_music_check`).catch(()=>{})},[])'
-$checksAfter = 'k(`qq_music_check`).catch(()=>{}),k(`kugou_check`).catch(()=>{})},[])'
-
-# 账号页词条：zh-CN 的 `accounts` 跟着补一块 `kugou`，文案与 `qqMusic` 那块同形。
-$kugouWordsBefore = 'text:`请在浏览器窗口中继续`}}},spotify:{title:`登录 Spotify`'
-$kugouWordsAfter = 'text:`请在浏览器窗口中继续`}},kugou:{title:`酷狗音乐`,sub:`登录后在卡车屏幕上播放自己的歌单和收藏。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在车机屏幕上用酷狗音乐 App 扫码登录`,signingIn:{title:`登录`,text:`请在车机屏幕上的酷狗音乐里扫码`}}},spotify:{title:`登录 Spotify`'
+# 7. 左栏「账号」行后面的服务名里也有 `Bilibili`（账号页第一行改了名字，这串是另一处）。
+$summaryBefore = 'a.bilibili&&`Bilibili`'
+$summaryAfter = 'a.bilibili&&`哔哩哔哩`'
 
 $edits = @(
   @{ what = '引导步 YouTube → 哔哩哔哩'; before = $krBefore; after = $krAfter },
@@ -103,10 +93,9 @@ $edits = @(
   @{ what = '哔哩哔哩登录步的按钮兜底文案'; before = $notNowAccountBefore; after = $notNowAccountAfter },
   @{ what = '账号页 Bilibili → 哔哩哔哩'; before = $nameBefore; after = $nameAfter },
   @{ what = '账号页词条 Bilibili → 哔哩哔哩'; before = $wordNameBefore; after = $wordNameAfter },
-  @{ what = '账号页补酷狗音乐与 Apple Music 两行'; before = $servicesBefore; after = $servicesAfter },
-  @{ what = '账号页两行的登录态（kugouSignedIn / appleMusicSignedIn）'; before = $accountsListBefore; after = $accountsListAfter },
-  @{ what = '账号页挂载时问酷狗的登录态'; before = $checksBefore; after = $checksAfter },
-  @{ what = 'zh-CN 词条补 accounts.kugou'; before = $kugouWordsBefore; after = $kugouWordsAfter }
+  @{ what = '账号页酷狗音乐一行的词条'; before = $kugouStepBefore; after = $kugouStepAfter },
+  @{ what = '「关于」页的版本号问宿主'; before = $versionBefore; after = $versionAfter },
+  @{ what = '左栏账号摘要 Bilibili → 哔哩哔哩'; before = $summaryBefore; after = $summaryAfter }
 )
 
 foreach ($edit in $edits) {
@@ -123,8 +112,5 @@ foreach ($edit in $edits) {
   Write-Output "改好：$($edit.what)"
 }
 
-if (-not (Test-Path -LiteralPath $backup)) {
-  Copy-Item -LiteralPath $Path -Destination $backup
-}
 [IO.File]::WriteAllText($Path, $text, (New-Object System.Text.UTF8Encoding($false)))
-Write-Output "写入 $Path（$((Get-Item -LiteralPath $Path).Length) 字节，备份 $backup）"
+Write-Output "写入 $Path（$((Get-Item -LiteralPath $Path).Length) 字节）"

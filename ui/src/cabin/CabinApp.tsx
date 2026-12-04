@@ -1,3 +1,5 @@
+import { PluginScreen, usePlugins } from './plugins/runtime'
+import { providePluginPlayers } from './plugins/media'
 import { useEffect, useState } from 'react'
 import { isInHost, postToHost } from '../shared/host'
 import { appleMusicPlayer, pauseAppleMusicWithGame } from './apps/music/pauseWithGame'
@@ -10,6 +12,7 @@ import { pauseYouTubeMusicWithGame, youtubeMusicPlayer } from './apps/youtubeMus
 import { pausePlayerWithGame, playerAppPlayer } from './apps/player/pauseWithGame'
 import { pauseRadioWithGame, radioPlayer } from './apps/radio/pauseWithGame'
 import { pauseQqMusicWithGame, qqMusicPlayer } from './apps/qq/pauseWithGame'
+import { kugouPlayer, pauseKuGouWithGame } from './apps/kugou/pauseWithGame'
 import { neteasePlayer, pauseNeteaseWithGame } from './apps/netease/pauseWithGame'
 import { pauseSafariWithGame, safariPlayer } from './apps/safari/pauseWithGame'
 import { webappPlayer } from './apps/web/player'
@@ -20,6 +23,7 @@ import { quietWhileReversing } from './reverse/quiet'
 import { ReverseCamera } from './reverse/ReverseCamera'
 import { AppScreen } from './apps/AppScreen'
 import { BootScreen } from './boot/BootScreen'
+import { ClusterFeed } from './cluster/ClusterFeed'
 import { Dashboard } from './dashboard/Dashboard'
 import { Home } from './home/Home'
 import { followTruckersMp } from './maps/truckersmp'
@@ -52,14 +56,18 @@ const PLAYERS = [
   youtubeMusicPlayer,
   qqMusicPlayer,
   neteasePlayer,
+  kugouPlayer,
   playerAppPlayer,
   radioPlayer,
   safariPlayer,
 ]
 
+providePluginPlayers(PLAYERS)
+
 /** The in-cabin screen: the shell around the screen for the current route, after the boot sequence. */
 export function CabinApp() {
   const route = useCabin((state) => state.navigation.route)
+  const pluginActive = usePlugins(state => state.active)
   const phase = useCabin((state) => state.power.phase)
   // The false mode (Settings › Display & Performance): a class on <html>, so the stylesheet
   // (false.css) gives up the map's 3D buildings and other effects to run lighter.
@@ -79,6 +87,7 @@ export function CabinApp() {
   useEffect(() => pauseRadioWithGame(), [])
   useEffect(() => pauseQqMusicWithGame(), [])
   useEffect(() => pauseNeteaseWithGame(), [])
+  useEffect(() => pauseKuGouWithGame(), [])
   useEffect(() => pauseSafariWithGame(), [])
   // One of them at a time: the newest to start plays on, the others pause (apps/oneAtATime.ts).
   useEffect(() => oneAtATime(PLAYERS), [])
@@ -129,7 +138,9 @@ export function CabinApp() {
       {/* reverse/ReverseCamera.tsx): the game's own picture there instead of the cabin. */}
       {powered && <ReverseCamera />}
       {/* The screen mounts when the power is on, and fades in after the boot. */}
-      {powered && <Screens route={route} />}
+      {powered && (pluginActive ? <PluginScreen /> : <Screens route={route} />)}
+      {/* What the truck's instrument cluster draws, written for its page (Settings › Instrument Cluster). */}
+      <ClusterFeed />
     </Shell>
   )
 }

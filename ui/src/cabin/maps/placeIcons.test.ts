@@ -1,7 +1,27 @@
-import { describe, expect, it } from 'vitest'
-import { parsePlaceIcon, placeIconName, towards, wrapName } from './placeIcons'
+import { describe, expect, it, vi } from 'vitest'
+import { drawPlaceIcon, parsePlaceIcon, placeBadgeCentre, placeIconName, towards, wrapName } from './placeIcons'
 
 describe('place icons', () => {
+  it('anchors bare and named images at the same badge, and scales the space for text independently', () => {
+    // The layout is also returned when a browser has no 2D context. No font or raster backend is needed here.
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
+    try {
+      const image = (name: string | null, text: number, icons: number) =>
+        drawPlaceIcon('dealer', name, 'dark', 2, 'sans-serif', text, icons)
+      for (const scale of [0.65, 1, 1.55]) {
+        const bare = image(null, 1, scale)
+        const named = image('WestPlay', 1, scale)
+        expect(bare.width).toBe(2 * Math.ceil(2 * placeBadgeCentre(scale)))
+        expect(bare.height).toBe(bare.width)
+        expect(Math.abs((named.width - bare.width) - (image('WestPlay', 1, 1).width - image(null, 1, 1).width))).toBeLessThanOrEqual(2)
+        expect(image(null, 2, scale).width).toBe(bare.width)
+        expect(image('WestPlay', 2, scale).width).toBeGreaterThan(named.width)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('names images for a kind, and a name, and reads them back', () => {
     expect(placeIconName('fuel')).toBe('place-fuel')
     expect(placeIconName('dealer', 'Mercedes-Benz')).toBe('place-dealer|Mercedes-Benz')

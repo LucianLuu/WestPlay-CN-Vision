@@ -5,6 +5,7 @@
 
 mod customize;
 mod maps;
+mod plugins;
 mod setup;
 mod update;
 
@@ -434,6 +435,14 @@ fn page_log(line: String) {
     westplay_host::log!("{line}");
 }
 
+/// The app's own version (`Cargo.toml`'s), for the companion's About page: the 3.0 bundle reads it from a page
+/// chunk that isn't shipped with the panel (`app-B1Rt6EbS.js`), so `版本` came up empty until this answered
+/// instead (owner 2026-12-03, "给主程序加上版本号").
+#[tauri::command]
+fn app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
 #[tauri::command]
 fn quit_shown(window: WebviewWindow) {
     westplay_host::log!("[quit] the sheet is up, asking whether WestPlay quits");
@@ -617,6 +626,7 @@ fn main() {
             open_social,
             app_log_place,
             page_log,
+            app_version,
             preview_alive,
             customize::customize_list,
             customize::add_wallpapers,
@@ -630,6 +640,10 @@ fn main() {
             update_settings,
             key_name,
             setup::setup_state,
+            plugins::plugin_cards,
+            plugins::plugin_command,
+        plugins::plugin_feed,
+        plugins::plugin_link,
             setup::game_running,
             setup::prepare_maps_again,
             setup::choose_game_folder,

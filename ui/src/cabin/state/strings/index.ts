@@ -518,6 +518,29 @@ export interface Strings {
   notBuiltYet: string
   /** The Calendar app's day without events (Apple's words). */
   noEvents: string
+  /** The passenger timetable (apps/timetable): the coach's remaining legs, on a passenger job only. */
+  timetable: {
+    /** Its words with no passenger job running. */
+    noJob: string
+    noJobDetail: string
+    /** The leg being driven of how many. */
+    stage: (index: number, count: number) => string
+    /** How many calls the itinerary has. */
+    stopTimes: (count: number) => string
+    nextStop: string
+    remaining: string
+    /** The job's deadline, and the drive's own ETA. */
+    arriveBy: string
+    eta: string
+    /** The ETA against the deadline, in minutes. */
+    onTime: string
+    late: (minutes: number) => string
+    early: (minutes: number) => string
+    /** The last leg's end, once every leg is done. */
+    finished: string
+    /** The job has no deadline for this leg (nothing to be late against). */
+    noDeadline: string
+  }
   /** Player's words: the game's music folder without songs, and what to do. */
   player: {
     noSongs: string

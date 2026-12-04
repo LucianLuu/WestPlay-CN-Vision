@@ -52,7 +52,10 @@ fn respond(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Ve
         .status(status)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::CACHE_CONTROL, "no-cache")
+        // 玩家这边的地图随时会重做（百步识别时 2 秒一写心跳），不许 WebView 留旧的那一份。
+        .header(header::CACHE_CONTROL, "no-store, no-cache, must-revalidate")
+        .header(header::PRAGMA, "no-cache")
+        .header(header::EXPIRES, "0")
         .body(body)
         .unwrap_or_default()
 }

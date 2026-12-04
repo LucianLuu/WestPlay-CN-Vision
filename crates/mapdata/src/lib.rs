@@ -41,6 +41,7 @@ pub mod sector;
 pub mod signs;
 pub mod surface;
 pub mod sii;
+pub mod stops;
 pub mod terrain;
 pub mod texture;
 pub mod threads;

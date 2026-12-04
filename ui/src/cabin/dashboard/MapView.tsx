@@ -1,3 +1,4 @@
+import { PluginMapOverlays } from '../plugins/runtime'
 import { useShallow } from 'zustand/react/shallow'
 import { formatGameTime, formatTripDistance, formatTripTime, roadSpeed } from '../../shared/format'
 import { hvtMapMessage } from '../maps/blockedMap'
@@ -22,7 +23,7 @@ import { cabClock } from '../../shared/host'
  * Dashboard, it only zooms (its buttons fading while unused).
  * On a map WestPlay doesn't allow (by HVT), it says so instead, in the game's language.
  */
-export function MapView({ interactive = false }: { interactive?: boolean }) {
+export function MapView({ interactive = false, pluginApp }: { interactive?: boolean; pluginApp?: string }) {
   const speed = useLive((state) => (state.telemetry ? roadSpeed(state.telemetry.speed, state.mph) : 0))
   const limit = useLive((state) => (state.telemetry ? roadSpeed(state.telemetry.navigationSpeedLimit, state.mph) : 0))
   const data = useMapData()
@@ -47,7 +48,7 @@ export function MapView({ interactive = false }: { interactive?: boolean }) {
   // shows of it) slides against it, and the speeds against it all the way, standing still; its shadow in two
   // parts, the left one still, the rest sliding. In the Maps app, all of them simply the tile.
   return (
-    <div className="map-tile">
+    <div className="map-tile" data-wp-lane-app={pluginApp}>
       <div className="map-shadow map-shadow-left" aria-hidden />
       <div className="map-shadow-clip" aria-hidden>
         <div className="map-shadow map-shadow-moving" />
@@ -72,6 +73,8 @@ export function MapView({ interactive = false }: { interactive?: boolean }) {
             )}
             <div className="map-shade" />
             <TripPill />
+            {data && pluginApp && <PluginMapOverlays app={pluginApp} position="content" dashboard={!interactive} />}
+            {data && pluginApp && !interactive && <PluginMapOverlays app={pluginApp} position="hud" dashboard />}
           </div>
           <div className="map-still">
             <div className="speed-stack">
@@ -86,11 +89,15 @@ export function MapView({ interactive = false }: { interactive?: boolean }) {
               {speed > 0 && <div className={`speed-badge${limit > 0 && speed > limit ? ' over' : ''}`}>{speed}</div>}
             </div>
           </div>
-          {interactive && <GuidanceCard variant="banner" />}
+          {/* The turn ahead, over the map: always mounted, and the Dashboard shows it only while its map has
+              the whole screen (`map-grown`, dashboard.css): the widgets' column has slid away, so the card
+              takes the map's own top left as the Maps app's does (owner 2026-12-01). */}
+          <GuidanceCard variant="banner" />
           {data && interactive && <MapControls />}
           {data && interactive && <MapMode />}
           {data && !interactive && <DashboardMapControls />}
           {data && interactive && <MapSearch />}
+          {data && pluginApp && interactive && <PluginMapOverlays app={pluginApp} position="hud" dashboard={false} />}
         </div>
       </div>
     </div>

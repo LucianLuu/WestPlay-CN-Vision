@@ -1,4 +1,3 @@
-import { type Backdrop, type Look, useWordsOver, wordsClass } from '../apps/music/contrast'
 import { Crossfade } from '../apps/music/Crossfade'
 import { VideoWidget } from '../apps/youtube/VideoWidget'
 import { command, nextVideo, play, previousVideo, useYouTube } from '../apps/youtube/youtube'
@@ -333,18 +332,12 @@ function WebAppWidget({ webApp }: { webApp: NonNullable<ReturnType<typeof useWeb
 }
 
 /**
- * Behind Now Playing's words, in each look: the blurred cover at its opacity (dashboard.css) over the look's
- * glass, on the page behind an app (what's under the glass, roughly). */
-const WIDGET_BACKDROPS: Record<Look, Backdrop> = {
-  dark: { cover: 0.55, rest: [40, 40, 42] },
-  light: { cover: 0.55, rest: [248, 248, 250] },
-}
-
-/**
  * Now Playing's music: a source's track, tinted by its album art (a blurred copy behind the glass). Track
  * changes animate (the new cover waited for, the text sliding, cover and tint crossfading). The track opens
- * its app (if WestPlay has one for it); the controls work in place, on what's playing now. Over a cover the
- * look's words wouldn't read on, the other look's (a light cover: dark words); the glass and tint stay.
+ * its app (if WestPlay has one for it); the controls work in place, on what's playing now. The cover is most of
+ * what's behind the words (0.55 of the card, blurred: dashboard.css), so it decides them: shell/adaptiveInk.ts
+ * reads it (white words over a dark cover in either look, dark over a light one, and the wallpaper under the card
+ * where the cover's pixels aren't ours to read); the glass and tint stay.
  */
 function MusicWidget({
   source,
@@ -372,10 +365,9 @@ function MusicWidget({
   const controls = source?.controls
   const playing = source?.status === 'playing'
   const text = useText()
-  const ink = useWordsOver(cover, useLook().appearance, WIDGET_BACKDROPS)
 
   return (
-    <article className={`widget glass lg-system now-playing ${wordsClass(ink)}`}>
+    <article className="widget glass lg-system now-playing">
       <Crossfade value={cover} className="np-tint" render={(url) => url && <img src={url} alt="" aria-hidden />} />
       <button type="button" className="np-top" onClick={onOpen} disabled={!onOpen}>
         <Crossfade

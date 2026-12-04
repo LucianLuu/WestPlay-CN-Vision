@@ -35,6 +35,8 @@ interface ClusterData {
   /** The air pressure's tank (psi) and the AdBlue left (litres): the truck's own rows. */
   air: number
   adblue: number
+  /** Litres a hundred kilometres, off the range the game has left (0 when it knows none): under the engine's ring. */
+  per100?: number
   /** The cruise control's speed, km/h; 0 when it's off. */
   cruise: number
   title: string
@@ -239,29 +241,46 @@ function Lamps({ lights, brake }: { lights: ClusterData['lights']; brake: boolea
   return (
     <div className="lamps" aria-hidden>
       <span className={on(lights?.parking)}>
+        {/* The side markers as the truck's own cluster draws them: a triangle each side, pointing in, the light
+            going out from them (the owner's 示廓灯 picture, 2026-12-04). */}
         <svg viewBox="0 0 24 24">
-          <g fill="currentColor">
-            <rect x="4" y="8.5" width="3" height="7" rx="1.5" />
-            <rect x="17" y="8.5" width="3" height="7" rx="1.5" />
+          <g fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
+            <path d="M7.9 5.8 11.1 12 7.9 18.2Z" />
+            <path d="M16.1 5.8 12.9 12 16.1 18.2Z" />
           </g>
-          <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M1.2 12h2M20.8 12h2" />
+          <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <path d="M5.9 7.8 3 6.4M5.3 12H2.2M5.9 16.2 3 17.6" />
+            <path d="M18.1 7.8 21 6.4M18.7 12h3.1M18.1 16.2 21 17.6" />
           </g>
         </svg>
       </span>
       <span className={on(lights?.low)}>
+        {/* The dipped beam: the lamp's shape with the light going down (the owner's 近光 picture, 2026-12-04). */}
         <svg viewBox="0 0 24 24">
-          <g stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-            <path d="M4 6.5v11" />
-            <path d="M8 8.6l9 2.4M9 12.2l9 2.2M8 15.8l9 1.6" />
+          <path
+            d="M11.8 5.9C15.6 6.9 18 9.2 18.8 12 18 14.8 15.6 17.1 11.8 18.1Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <path d="M2.9 8.6 9.7 5.9M2.7 11.5 9.5 8.8M2.7 14.4 9.5 11.7M2.9 17.3 9.7 14.6" />
           </g>
         </svg>
       </span>
-      <span className={on(lights?.high)}>
+      <span className={`${on(lights?.high)} high`}>
+        {/* The main beam: the same lamp, its light straight ahead (the owner's 远光 picture, 2026-12-04). */}
         <svg viewBox="0 0 24 24">
-          <g stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-            <path d="M4 6.5v11" />
-            <path d="M8 8h10M8 12h10M8 16h10" />
+          <path
+            d="M11.8 5.9C15.6 6.9 18 9.2 18.8 12 18 14.8 15.6 17.1 11.8 18.1Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <g stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <path d="M3 7.1h7M2.6 10.3h7.4M2.6 13.7h7.4M3 16.9h7" />
           </g>
         </svg>
       </span>
@@ -302,6 +321,7 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
   // The engine's revolutions in thousands (2.5 at the red line), shown to one place: 0.6, 1.5.
   const rpm = data.rpm / 1000
   const fuel = Math.min(Math.max(data.fuel, 0), 1)
+  const per100 = data.per100 ?? 0
   return (
     <div className="cluster">
       <div className="speed-lane">
@@ -326,8 +346,12 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
       </div>
       <div className="rpm-lane">
         <Dial value={rpm} of={2.5} unit="1000r/min" label="RPM" accent="#ff8a5c" decimals={1} sweep />
-        {/* The gear's space, empty here: both rings sit at the same height. */}
-        <div className="gear-space" aria-hidden />
+        {/* The hundred kilometres' litres, in the gear's box's room: both rings sit at the same height (owner
+            2026-12-04: 「在转速表下面加一个百公里油耗显示」). */}
+        <div className="consumption">
+          <strong>{per100 > 0 ? per100.toFixed(1) : '—'}</strong>
+          <span>L/100km</span>
+        </div>
       </div>
       <div className="trip">
         <div className="fuel">

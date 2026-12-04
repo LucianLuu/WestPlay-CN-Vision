@@ -128,6 +128,9 @@ export function ClusterFeed() {
         gear: gearOf(telemetry.gear, telemetry.displayedGear ?? 0, truck?.id ?? ''),
         fuel: truck?.fuelCapacity ? Math.min(Math.max(telemetry.fuel / truck.fuelCapacity, 0), 1) : 0,
         range: telemetry.fuelRange,
+        // The hundred kilometres' litres off the range the game has left (litres over kilometres left): the SDK's
+        // own average is in kilometres a litre and behind a coefficient, this one reads the same on every truck.
+        per100: telemetry.fuelRange > 1 && telemetry.fuel > 0 ? (telemetry.fuel / telemetry.fuelRange) * 100 : 0,
         odo: telemetry.odometer ?? 0,
         limit: telemetry.navigationSpeedLimit * 3.6,
         air: telemetry.brakeAirPressure ?? 0,

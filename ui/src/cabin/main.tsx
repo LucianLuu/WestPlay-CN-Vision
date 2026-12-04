@@ -2,6 +2,7 @@ import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/inter'
 // The YouTube app's type, as YouTube's own.
 import '@fontsource-variable/roboto'
+import { installPlugins, watchPluginCommands } from './plugins/runtime'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CabinApp } from './CabinApp'
@@ -29,6 +30,9 @@ if (import.meta.env.DEV) {
 installSeaProtocol()
 
 installDemo()
+installPlugins()
+// 主窗口卡片的按钮（`ui/plugins/<id>/command.json`）：派发给插件，并把插件自己的窗口打开。
+watchPluginCommands()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

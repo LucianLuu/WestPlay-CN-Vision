@@ -940,6 +940,8 @@ pub struct TruckInfo {
 /// The SDK's `bus_job` progress. A zero stage count means there is no active passenger job.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 pub struct CoachJob {
     pub stage_count: u32,
     pub current_stage: u32,

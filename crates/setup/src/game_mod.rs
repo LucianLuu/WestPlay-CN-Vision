@@ -18,6 +18,7 @@
 //! The mod is a zip, as `.scs` mods may be. (Ported from the Python script that built it before, and checked
 //! against it: the same patch byte for byte, and the same mod from the same game.)
 
+use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -307,7 +308,40 @@ fn own_screen_files(
                     _ => None,
                 };
                 if let Some(patched) = patched {
-                    files.push((ours.clone(), patched.into_bytes()));
+                    // The game keeps a dashboard's text looks in `ui/template/dashboard_text.<its name>.sii` and
+                    // loads it by the dashboard's name: our copy needs its own, under its own name, its looks named
+                    // apart from the game's (whose template is still loaded for the game's own screen). Without it
+                    // every `look_template` of the copy dangles, the game fails to load the script, and it crashes
+                    // while loading (owner 2026-12-04, "一用 westplay 游戏加载就闪退").
+                    let named = |path: &str| -> String {
+                        path.trim_start_matches("ui/dashboard/").trim_end_matches(".sii").to_owned()
+                    };
+                    let template = format!("ui/template/dashboard_text.{}.sii", named(&dashboard));
+                    let (script, template_text) = match game.read(&template) {
+                        Ok(Some(bytes)) => {
+                            let text =
+                                String::from_utf8(bytes).map_err(|_| format!("{template}: not UTF-8 text"))?;
+                            // Short: the game refuses unit names over 31 characters ("in wrong format"), and a
+                            // look is `txt.<prefix>.<name>`. Hashed, so two layouts never share one.
+                            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                            own.layout.hash(&mut hasher);
+                            let prefix = format!("wp{:04x}", hasher.finish() as u16);
+                            let (mut script, mut renamed) = (patched, text);
+                            for look in text_look_prefixes(&renamed) {
+                                let (from, to) = (format!("txt.{look}."), format!("txt.{prefix}."));
+                                script = script.replace(&from, &to);
+                                renamed = renamed.replace(&from, &to);
+                            }
+                            (script, Some(renamed))
+                        }
+                        Ok(None) => (patched, None),
+                        Err(error) => return Err(error.to_string()),
+                    };
+                    files.push((ours.clone(), script.into_bytes()));
+                    if let Some(template_text) = template_text {
+                        let ours_template = format!("ui/template/dashboard_text.{}.sii", named(&ours));
+                        files.push((ours_template, template_text.into_bytes()));
+                    }
                     dashboards.push((ours.clone(), dashboard.clone()));
                 }
             }
@@ -330,6 +364,24 @@ fn own_screen_files(
         return Err(format!("no interiors named {}", own.marker));
     }
     Ok(files)
+}
+
+/// The look names a dashboard's template defines (`ui::text_template : txt.<prefix>.<look> {`), by their prefix
+/// (`scania_sd_25`): those of the game's own, which a copy of its dashboard has to carry named apart.
+fn text_look_prefixes(template: &str) -> Vec<String> {
+    let mut prefixes: Vec<String> = Vec::new();
+    for line in template.lines() {
+        let Some(rest) = line.trim().strip_prefix("ui::text_template") else { continue };
+        let Some((_, name)) = rest.split_once(':') else { continue };
+        let name = name.trim_start_matches(':').trim().trim_end_matches('{').trim();
+        let Some(name) = name.strip_prefix("txt.") else { continue };
+        if let Some(prefix) = name.split('.').next() {
+            prefixes.push(prefix.to_owned());
+        }
+    }
+    prefixes.sort();
+    prefixes.dedup();
+    prefixes
 }
 
 /// What a build made: the layouts patched, and those whose scripts the game doesn't have; why the 7" Scania
@@ -553,7 +605,10 @@ pub fn addons_digest() -> u64 {
     // '06's YTHQ tablet models (`ats-ythq-ford`), whose screen faces were stretched over WestPlay's tablet texture.
     // 15: European Truck Simulator 2's YTHQ Tablet pictures go on the part of their windows YTHQ's tablet screens
     // show, as American Truck Simulator's do (owner 2026-11-22: the whole window was the wrong shape).
-    const FORMAT: u64 = 15;
+    // 16: a dashboard's copy carries its text template (`ui/template/dashboard_text.<name>.sii`, its looks named
+    // apart and short): a mod built before it had every `look_template` in the copy dangling, the game failing to
+    // load the script and crashing while it loaded (owner 2026-12-04, "一用 westplay 游戏加载就闪退").
+    const FORMAT: u64 = 16;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     ADDONS.hash(&mut hasher);
     FORMAT.hash(&mut hasher);

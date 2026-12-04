@@ -32,6 +32,11 @@ impl Strings {
         self.strings.is_empty()
     }
 
+    /// Every key and its text, in no particular order.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.strings.iter().map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
     /// Text as shown: a reference (`@@key@@`) looked up, `None` if this language hasn't got it; anything
     /// else as written.
     pub fn resolve<'a>(&'a self, text: &'a str) -> Option<&'a str> {

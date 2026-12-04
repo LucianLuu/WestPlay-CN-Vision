@@ -34,6 +34,15 @@ export function isScreenLayoutId(value: unknown): value is ScreenLayoutId {
   return SCREEN_LAYOUT_IDS.includes(value as ScreenLayoutId)
 }
 
+/** The layouts the game draws on a coach's own screen (crates/shared/src/lib.rs `BUS_LAYOUTS`, the same list): the
+ * cabin is in a coach, passenger job or not (the timetable app's place on Home). */
+export const BUS_LAYOUTS: readonly ScreenLayoutId[] = ['ob-gps', 'scania-touring', 'man-lions-24', 'volvo-9700-dd']
+
+/** Whether the screen is a coach's: the player is in passenger mode. */
+export function isBusLayout(layout: ScreenLayoutId | null): boolean {
+  return layout !== null && BUS_LAYOUTS.includes(layout)
+}
+
 /** The app's frame size: the canvas every screen layout is designed on. */
 export const SCREEN_WIDTH = 1280
 export const SCREEN_HEIGHT = 720

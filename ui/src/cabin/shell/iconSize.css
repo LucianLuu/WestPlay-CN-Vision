@@ -1,0 +1,45 @@
+/* Size the pictogram in its own layout box. Its button, label and surrounding artwork each retain their own units. */
+[data-cabin-icon],
+.signal svg,
+.am-bars,
+.ne-eq,
+.sp-eq,
+.pl-bars,
+.rd-bars,
+.am-spinner,
+.yt-spinner,
+.yt-skip-arrows,
+.yt-sheet-chevron,
+.veh-check,
+.sf-icon,
+.settings-tile,
+.settings-radio,
+.place-badge,
+.ne-brand img,
+.speed-limit,
+.speed-badge,
+.map-traffic-light .mtl-housing,
+.map-blocked-glyph,
+.not-built > img {
+  zoom: var(--icon-scale, 1);
+}
+
+/* A compound icon owns its scale at the outer tile. */
+:is(.settings-tile, .settings-radio, .sf-icon) [data-cabin-icon] {
+  zoom: 1;
+}
+
+/* Percentage-sized glyphs fill a fraction of a fixed button or artwork. Zoom alone leaves that fraction unchanged. */
+:is(.text-field-clear, .pl-cover.now, .ne-no-right-mark, .sp-cover.drawn.liked, .yt-round, .yt-me, .yt-sheet-tick)
+  [data-cabin-icon] {
+  zoom: 1;
+  scale: var(--icon-scale, 1);
+}
+
+.map-compass {
+  zoom: var(--icon-scale, 1);
+}
+
+.map-compass-dial [data-cabin-icon] {
+  zoom: 1;
+}

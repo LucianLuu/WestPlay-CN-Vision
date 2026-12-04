@@ -85,19 +85,33 @@ const ROUTE_LAYER = 'cluster-route-line'
 
 /** The route from the truck's own point on it onward: the part driven is dropped, as the cabin's own map draws
  *  it (maps/route.ts: the line starts where the truck is on the road). The nearest vertex is where the truck is —
- *  the route is written thinned, a vertex every few tens of metres, so that is within a stretch of it. */
-function aheadFrom(line: number[][], pos: [number, number]): number {
+ *  the route is written thinned, a vertex every few tens of metres, so that is within a stretch of it.
+ *
+ *  `around` is the vertex the last look found (its own index on the route, -1 for none): the search stays on the
+ *  stretch about it. A route that doubles back on itself — the return leg beside the way in, a pass's hairpins —
+ *  has the *other* leg's vertex just as near once the truck is on the shared stretch, and a search of the whole
+ *  route jumped there every frame: the line then began on the other leg and the stretch between vanished and came
+ *  back (owner 2026-12-04: 「返程路线一闪一闪」). */
+function aheadFrom(line: number[][], pos: [number, number], around = -1): number {
   if (line.length < 2) return 0
-  let at = 0
-  let best = Number.POSITIVE_INFINITY
-  for (let index = 0; index < line.length; index++) {
-    const away = (line[index][0] - pos[0]) ** 2 + (line[index][1] - pos[1]) ** 2
-    if (away < best) {
-      best = away
-      at = index
+  const nearest = (first: number, last: number) => {
+    let at = first
+    let best = Number.POSITIVE_INFINITY
+    for (let index = first; index <= last; index++) {
+      const away = (line[index][0] - pos[0]) ** 2 + (line[index][1] - pos[1]) ** 2
+      if (away < best) {
+        best = away
+        at = index
+      }
     }
+    return { at, best }
   }
-  return at
+  if (around < 0) return nearest(0, line.length - 1).at
+  // The stretch about the last vertex: a little behind it (the truck drifts about on a spot) and far enough ahead
+  // for the quickest frame (a vertex every few tens of metres).
+  const found = nearest(Math.max(0, around - 40), Math.min(line.length - 1, around + 400))
+  // Nothing near on that stretch (another route taken, the truck put far down the road): the whole route again.
+  return found.best > 200 * 200 ? nearest(0, line.length - 1).at : found.at
 }
 
 export interface NavMapProps {
@@ -124,6 +138,9 @@ export function NavMap({ base, built, line, pos, heading }: NavMapProps) {
   // Where on the route the line was cut (the truck's nearest vertex): the source is redrawn only as that moves,
   // not on every frame the truck does (a long route's points are many).
   const cut = useRef(-1)
+  // The route the cut belongs to (its length and ends): the feed writes the same route afresh every time, and the
+  // page mustn't start it over for those (see the effect below).
+  const routeKey = useRef('')
 
   // The map itself: made once per map folder.
   useEffect(() => {
@@ -179,8 +196,16 @@ export function NavMap({ base, built, line, pos, heading }: NavMapProps) {
 
   // The route as it changes (a plan made in the cabin, another route, none yet): drawn once there's one, cleared
   // when it's gone, the map and the arrow staying either way. Only the part ahead of the truck is drawn.
+  // The feed writes the route afresh every time (a new array of the same points): the page starts the cut over
+  // only for a route it hadn't seen, by its ends and length, or every write redrew it from a search of the whole.
   useEffect(() => {
-    cut.current = -1
+    const first = line[0]
+    const end = line[line.length - 1]
+    const key = `${line.length}|${first?.[0]},${first?.[1]}|${end?.[0]},${end?.[1]}`
+    if (key !== routeKey.current) {
+      routeKey.current = key
+      cut.current = -1
+    }
     drawAhead()
   }, [line])
 
@@ -195,7 +220,7 @@ export function NavMap({ base, built, line, pos, heading }: NavMapProps) {
     const map_ = map.current
     if (!map_ || !map_.isStyleLoaded()) return
     const { line, pos } = latest.current
-    const from = aheadFrom(line, pos)
+    const from = aheadFrom(line, pos, cut.current)
     if (from === cut.current) return
     cut.current = from
     const ahead = line.slice(from)

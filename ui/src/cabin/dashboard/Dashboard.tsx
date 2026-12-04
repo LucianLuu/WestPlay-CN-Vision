@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { GuidanceCard } from '../maps/GuidanceCard'
 import { useCabin } from '../state/store'
 import { useMapGrown } from './idle'
-import { MapView } from './MapView'
+import { PluginDashboardMap } from '../plugins/runtime'
 import { useAnyWidget } from './widgetState'
 import { DestinationWidget, NowPlayingWidget, PhotoWidget, VehicleWidget, WeatherWidget } from './widgets'
 import './dashboard.css'
@@ -38,7 +38,7 @@ export function Dashboard() {
   if (growth === 'grown' || growth === 'shrinking') classes.push('map-moving')
   return (
     <section className={classes.join(' ')} aria-label="Dashboard">
-      <MapView />
+      <PluginDashboardMap />
       <div className="widgets" hidden={!anyWidget}>
         <GuidanceCard variant="widget" />
         <NowPlayingWidget />

@@ -81,6 +81,13 @@ pub const TRUCKS: &[Truck] = &[
         source: Source::Game("renault.t"),
         layout: Some("renault-t-2024"),
     },
+    // The MAN TGX 2020's screen is the Iveco S-Way's script (`westplay_shared::SHARED_LAYOUT_TRUCKS`).
+    Truck {
+        id: "man-tgx-2020",
+        name: "MAN TGX (2020)",
+        source: Source::Game("man.tgx_2020"),
+        layout: Some("iveco-sway"),
+    },
     Truck {
         id: "volvo-fh-2021",
         name: "Volvo FH (2021)",
@@ -153,23 +160,34 @@ pub const TRUCKS: &[Truck] = &[
     },
 ];
 
-/// ATS's: the trucks whose real counterparts offer CarPlay (owner 2026-10-28; PLAN.md, ATS support), each on its own
-/// screen once WestPlay draws there (`layout` `None` until then: ATS support, phase 4), and the tablet in any other.
+/// ATS's: the trucks WestPlay draws on the screen of (the screens lingbz112's 2.4.0-2 work brought, 2026-11-17:
+/// the Cascadia's digital dash, the Western Star 57X, the Volvo VNL's 7" and 9" screens), and the tablet in any.
+/// The rest of its trucks have no screen of WestPlay's yet.
 pub const ATS_TRUCKS: &[Truck] = &[
-    Truck { id: "volvo-vnl-2018", name: "Volvo VNL (2018)", source: Source::Game("volvo.vnl2018"), layout: None },
-    Truck { id: "volvo-vnl-2025", name: "Volvo VNL (2025)", source: Source::Game("volvo.vnl2025"), layout: None },
+    Truck {
+        id: "volvo-vnl-2018",
+        name: "Volvo VNL (2018)",
+        source: Source::Game("volvo.vnl2018"),
+        layout: Some("vnl"),
+    },
+    Truck {
+        id: "volvo-vnl-2025",
+        name: "Volvo VNL (2025)",
+        source: Source::Game("volvo.vnl2025"),
+        layout: Some("vnl-new"),
+    },
     Truck { id: "volvo-vnr-electric", name: "Volvo VNR Electric", source: Source::Game("volvo.vnr_e"), layout: None },
     Truck {
         id: "freightliner-cascadia-2019",
         name: "Freightliner Cascadia (2019) - digital dash",
         source: Source::Game("freightliner.cascadia2019"),
-        layout: None,
+        layout: Some("cascadia"),
     },
     Truck {
         id: "freightliner-cascadia-2024",
         name: "Freightliner Cascadia (2024) - digital dash",
         source: Source::Game("freightliner.cascadia2024"),
-        layout: None,
+        layout: Some("cascadia"),
     },
     Truck {
         id: "kenworth-t680-2022",
@@ -177,7 +195,12 @@ pub const ATS_TRUCKS: &[Truck] = &[
         source: Source::Game("kenworth.t680_2022"),
         layout: None,
     },
-    Truck { id: "western-star-57x", name: "Western Star 57X", source: Source::Game("westernstar.57x"), layout: None },
+    Truck {
+        id: "western-star-57x",
+        name: "Western Star 57X",
+        source: Source::Game("westernstar.57x"),
+        layout: Some("westernstar-57x"),
+    },
     Truck { id: "western-star-49x", name: "Western Star 49X", source: Source::Game("westernstar.49x"), layout: None },
     Truck { id: "mack-anthem", name: "Mack Anthem", source: Source::Game("mack.anthem"), layout: None },
     Truck { id: "mack-pinnacle", name: "Mack Pinnacle", source: Source::Game("mack.pinnacle"), layout: None },
@@ -337,17 +360,33 @@ mod tests {
     }
 
     #[test]
-    fn atss_trucks_are_its_own_their_screens_not_yet() {
-        let (files, root) = game_with(&["volvo.vnl2018", "mack.anthem"]);
-        // The stock screen patched (as ATS's mod has it): the trucks on it still not WestPlay's there.
-        let fits = fit(Kind::Ats, &files, &["generic", "tablet"], &[], &[]);
+    fn atss_trucks_are_its_own_on_its_own_screens() {
+        let (files, root) = game_with(&["volvo.vnl2018", "freightliner.cascadia2019", "mack.anthem"]);
+        // The screens WestPlay's ATS mod patches (`westplay_shared::screen_layouts`): its own, Cascadia's, 57X's.
+        let patched = ["generic", "tablet", "vnl", "vnl-new", "cascadia", "westernstar-57x"];
+        let fits = fit(Kind::Ats, &files, &patched, &[], &[]);
         let of = |id: &str| fits.iter().find(|(truck, _)| truck.id == id).unwrap().1;
-        assert_eq!(of("volvo-vnl-2018"), Fit::NotYet);
+        assert_eq!(of("volvo-vnl-2018"), Fit::Ready);
+        assert_eq!(of("freightliner-cascadia-2019"), Fit::Ready);
+        // In the game, but WestPlay draws on no screen of its yet.
         assert_eq!(of("mack-anthem"), Fit::NotYet);
         assert_eq!(of("peterbilt-579"), Fit::NotInGame);
         assert_eq!(of("any-truck-tablet"), Fit::Ready);
+        // A screen's script the game doesn't have: not ready there.
+        let without = fit(Kind::Ats, &files, &["generic", "tablet"], &[], &[]);
+        assert_eq!(without.iter().find(|(t, _)| t.id == "volvo-vnl-2018").unwrap().1, Fit::NotYet);
         // None of ETS2's.
         assert!(fits.iter().all(|(truck, _)| !truck.id.starts_with("daf-")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_man_tgx_2020_is_on_the_iveco_sways_screen() {
+        let (files, root) = game_with(&["man.tgx_2020", "iveco.sway"]);
+        let fits = fit(Kind::Ets2, &files, &["iveco-sway"], &[], &[]);
+        let of = |id: &str| fits.iter().find(|(truck, _)| truck.id == id).unwrap().1;
+        assert_eq!(of("man-tgx-2020"), Fit::Ready);
+        assert_eq!(of("iveco-sway"), Fit::Ready);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

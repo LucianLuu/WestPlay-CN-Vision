@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { formatGameTime } from '../../shared/format'
+import { PluginButton, usePlugins } from '../plugins/runtime'
 import { useAppIcon, useClockStyle, useScreenProfile } from '../state/hooks'
 import { type AppId, APPS } from '../state/apps'
 import { LAUNCH_STYLE, useCarriesLaunch } from '../state/launch'
@@ -13,19 +15,55 @@ import { cabClock } from '../../shared/host'
  * and the Home button.
  */
 export function Sidebar() {
+  // The plugins' own sidebar buttons: those registered with a `sidebar` place (plugins/runtime.tsx
+  // `apps.register`), each in that place among the built-in apps, taking a row of the room the bar measured.
+  const pluginApps = usePlugins((state) => state.apps)
+    .filter((app) => app.sidebar !== undefined)
+    .sort((a, b) => a.sidebar! - b.sidebar!)
+  const pluginActive = usePlugins((state) => state.active)
   const recents = useCabin((state) => state.navigation.recents)
   const route = useCabin((state) => state.navigation.route)
-  const homeTarget = useCabin((state) => homeButtonTarget(state.navigation))
+  const stockHomeTarget = useCabin((state) => homeButtonTarget(state.navigation))
+  // With a plugin's app on the screen, Home goes back to Home (the plugin's window comes off first).
+  const homeTarget = pluginActive ? 'home' : stockHomeTarget
   const gameTime = useLive((state) => (state.telemetry ? cabClock(state.telemetry, state.clockShift) : null))
-  // Four at most (owner 2026-11-10: five pushed the sidebar's own controls off the screen in some trucks,
-  // the room a truck's screen has being what it is). A layout may ask for fewer still.
-  const apps = sidebarApps(recents, Math.min(useScreenProfile().recents ?? 4, 4))
+  const profile = useScreenProfile()
+  const [room, setRoom] = useState(0)
+  const builtin = sidebarApps(recents, Math.max(0, room - pluginApps.length))
+  const slots: (AppId | (typeof pluginApps)[number])[] = [...builtin]
+  for (const app of pluginApps) slots.splice(Math.min(app.sidebar!, slots.length), 0, app)
   const clock = useClockStyle(false)
   const tablet = useLive((state) => state.screenLayout === 'tablet')
+  const sidebar = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const bar = sidebar.current
+    if (!bar) return
+    const status = bar.querySelector<HTMLElement>('.status')!
+    const actions = bar.querySelector<HTMLElement>('.sidebar-actions')!
+    const recent = bar.querySelector<HTMLElement>('.recent')!
+    const measure = () => {
+      // Fractional layout pixels keep the count independent of the vehicle zoom and screen transitions.
+      const statusStyle = getComputedStyle(status)
+      const actionsStyle = getComputedStyle(actions)
+      const recentStyle = getComputedStyle(recent)
+      const top = parseFloat(statusStyle.height) + parseFloat(statusStyle.marginTop)
+      const bottom = parseFloat(actionsStyle.height) + parseFloat(actionsStyle.marginBottom)
+      const available = parseFloat(getComputedStyle(bar).height) - top - bottom
+      const gap = parseFloat(recentStyle.rowGap)
+      const icon = parseFloat(recentStyle.width)
+      // Each app needs an icon and a gap, plus one more gap at the other end of the group.
+      if (icon > 0) setRoom(Math.max(0, Math.floor((available - gap) / (icon + gap))))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const element of [bar, status, actions, recent]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [profile])
 
   return (
     // Its own transition name: it stays put while screens change (shell/transitions.css).
-    <aside className="sidebar glass lg-system" style={{ viewTransitionName: 'sidebar' }}>
+    <aside ref={sidebar} className="sidebar glass lg-system" style={{ viewTransitionName: 'sidebar' }}>
       <div className="status">
         <div className="time">{gameTime === null ? '--:--' : formatGameTime(gameTime, clock)}</div>
         {/* Placeholder until the phone remote (planned) reports the real phone. */}
@@ -34,9 +72,13 @@ export function Sidebar() {
         </div>
       </div>
       <nav className="recent" aria-label="Apps">
-        {apps.map((app) => (
-          <RecentApp key={app} app={app} current={route.kind === 'app' && route.app === app} />
-        ))}
+        {slots.map((app) =>
+          typeof app === 'string' ? (
+            <RecentApp key={app} app={app} current={!pluginActive && route.kind === 'app' && route.app === app} />
+          ) : (
+            <PluginButton key={app.id} app={app} />
+          ),
+        )}
       </nav>
       <div className="sidebar-actions">
         {/* Not on WestPlay's tablet: it's no truck's screen, nothing to hand back to (owner 2026-11-11). */}
@@ -55,7 +97,13 @@ export function Sidebar() {
           type="button"
           className="sidebar-button home-button"
           aria-label={homeTarget === 'home' ? 'Home' : 'Dashboard'}
-          onClick={() => go({ type: 'pressHome' })}
+          onClick={() => {
+            // A plugin's app is on the screen: Home comes back over it (its window closes).
+            if (pluginActive) {
+              usePlugins.setState({ active: null })
+              go({ type: 'showHome' })
+            } else go({ type: 'pressHome' })
+          }}
         >
           <GridGlyph shown={homeTarget === 'home'} />
           <DashboardGlyph shown={homeTarget === 'dashboard'} />
@@ -78,7 +126,11 @@ function RecentApp({ app, current }: { app: AppId; current: boolean }) {
       type="button"
       aria-current={current ? 'page' : undefined}
       aria-label={text.apps[app]}
-      onClick={() => go({ type: 'openApp', app }, 'sidebar')}
+      onClick={() => {
+        // Opening a built-in app over a plugin's own closes that one, and the map it holds if it was the map's.
+        usePlugins.setState({ active: null, ...(app === 'maps' ? { lastMap: null } : {}) })
+        go({ type: 'openApp', app }, 'sidebar')
+      }}
     >
       <img src={icon} alt="" style={{ viewTransitionName: `recent-${app}`, viewTransitionClass: 'recent' }} />
       {launching && <img className="launch-copy" src={icon} alt="" style={LAUNCH_STYLE} />}

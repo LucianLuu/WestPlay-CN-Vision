@@ -296,6 +296,82 @@ pub fn garages(units: &[Unit]) -> Garages {
     Garages { owned, headquarters }
 }
 
+/// One leg of the player's passenger job (a save's `player_bus_job_stage` unit): the stops it runs between,
+/// how far it is, and the time the game gives it. The game's own route advisor shows the same numbers, but the
+/// SDK's `bus_job` has only the leg's count and index, so they are read from the save.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BusStage {
+    /// The stop it starts at and the one it ends at, as the game names them (`bus_stop.city.marseille`).
+    pub source: String,
+    pub target: String,
+    /// Kilometres the leg is planned over, and how many have been driven.
+    pub distance: u32,
+    pub travelled: u32,
+    /// The game's clock, in minutes, when the leg was due to start (`None` before it does), how long it is
+    /// given, and when the game says it's due (`planned_arrival_time`, `None` when it doesn't).
+    pub departure: Option<u32>,
+    pub stage_time: u32,
+    pub arrival: Option<u32>,
+}
+
+impl BusStage {
+    /// When the leg is due, in the game's minutes (`departure_time + planned_stage_time`, which is what the
+    /// route advisor counts down to; the save's own arrival time otherwise).
+    pub fn due(&self) -> Option<u32> {
+        self.departure.map(|departure| departure.saturating_add(self.stage_time)).or(self.arrival)
+    }
+
+    /// Kilometres left on it.
+    pub fn left(&self) -> u32 {
+        self.distance.saturating_sub(self.travelled)
+    }
+}
+
+/// The passenger job a save has: its legs, and the one the coach is on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BusSchedule {
+    /// The leg the coach is driving (0 for the first).
+    pub stage: usize,
+    pub stages: Vec<BusStage>,
+}
+
+/// The passenger job in a save's units (`player_bus_job` and the `player_bus_job_stage` units it names), or
+/// `None` when the player has no passenger job.
+pub fn bus_schedule(units: &[Unit]) -> Option<BusSchedule> {
+    let job = units.iter().find(|unit| unit.class == "player_bus_job")?;
+    let stage = u32_of(job, "stage_idx").unwrap_or(0) as usize;
+    let names: Vec<&str> = job.all("stages").flat_map(str::split_whitespace).collect();
+    if names.is_empty() {
+        return None;
+    }
+    let stages: Vec<BusStage> = names
+        .iter()
+        .filter_map(|name| {
+            let unit = units
+                .iter()
+                .find(|unit| unit.class == "player_bus_job_stage" && unit.name.as_str() == *name)?;
+            let time = |key: &str| u32_of(unit, key).filter(|value| *value != u32::MAX);
+            Some(BusStage {
+                source: unit.get("source_bus_stop").unwrap_or_default().to_owned(),
+                target: unit.get("target_bus_stop").unwrap_or_default().to_owned(),
+                distance: u32_of(unit, "planned_distance").unwrap_or(0),
+                travelled: u32_of(unit, "travelled_distance").unwrap_or(0),
+                departure: time("departure_time"),
+                stage_time: u32_of(unit, "planned_stage_time").unwrap_or(0),
+                arrival: time("planned_arrival_time"),
+            })
+        })
+        .collect();
+    if stages.is_empty() {
+        return None;
+    }
+    Some(BusSchedule { stage, stages })
+}
+
+fn u32_of(unit: &Unit, key: &str) -> Option<u32> {
+    unit.get(key)?.parse().ok()
+}
+
 /// The mods a profile has enabled (its `profile.sii`, read with [`read`]), as the game lists them:
 /// `<package>|<name as shown>` (a Steam Workshop mod's package is `mod_workshop_package.<id>`). The list's
 /// length, which a text profile writes as an entry of its own (`active_mods: 50`), isn't a mod.

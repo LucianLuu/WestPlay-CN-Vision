@@ -25,6 +25,12 @@ export interface RouteNode {
   forward: Point
 }
 
+/** A coach's parking position and the span to project it onto, or null at the marked node. */
+export interface CoachAnchor {
+  position: Point
+  span: number | null
+}
+
 /** The route between consecutive nodes: `spans[i]` runs from node `i` to node `i + 1`, as points. */
 export type Spans = Point[][]
 
@@ -39,6 +45,48 @@ export function splitRoute(spans: Spans, end: number | null | undefined): { acti
   return { active: spans.slice(0, end), future: spans.slice(end) }
 }
 
+/** A station bay can sit beside the carriageway by about the width of a wide road, metres. */
+const STOP_REACH = 18
+
+/**
+ * Finds where the `parking` position falls on a verified `span` of `spans`, measured in game metres.
+ * Returns null if the span is absent, too far away, or does not reach the position along the road.
+ */
+export function coachStopOnSpan(spans: Spans, span: number, parking: Point): Progress | null {
+  const points = spans[span]
+  if (!points || !parking.every(Number.isFinite)) return null
+  const projected = progressOf([points], 0, parking)
+  if (!projected || projected.distance > STOP_REACH) return null
+  const { index } = projected
+  const [from, to] = [points[index], points[index + 1]]
+  const segment = sub(to, from)
+  const length2 = dot(segment, segment)
+  const along = dot(sub(parking, from), segment)
+  // A projection clamped beyond the span's ends would claim an approach the game did not give us.
+  if (length2 === 0 || (index === 0 && along < 0) || (index === points.length - 2 && along > length2)) return null
+  const at = along <= 0 ? from : along >= length2 ? to : projected.at
+  return { ...projected, at, span }
+}
+
+/**
+ * Splits `spans` at a parking point `cut` returned by `coachStopOnSpan` for these spans.
+ * Returns the whole route and its active and future parts. They share the cut vertex for height lookup.
+ */
+export function splitRouteAt(spans: Spans, cut: Progress): { spans: Spans; active: Spans; future: Spans } {
+  const points = spans[cut.span]
+  const before = points.slice(0, cut.index + 1)
+  const after = points.slice(cut.index + 1)
+  if (before.at(-1) !== cut.at) before.push(cut.at)
+  if (after[0] !== cut.at) after.unshift(cut.at)
+  const active = spans.slice(0, cut.span)
+  const future = spans.slice(cut.span + 1)
+  if (before.length > 1) active.push(before)
+  if (after.length > 1) future.unshift(after)
+  const whole = spans.slice()
+  whole[cut.span] = [...before, ...after.slice(1)]
+  return { spans: whole, active, future }
+}
+
 /**
  * The route's spans: the ways through junctions where `paths` has them (by the node each starts at, already
  * ending where the route runs), the road curve elsewhere, moved `shifts` metres to the right of the way
@@ -51,7 +99,20 @@ export function routeSpans(
   paths: ReadonlyMap<number, Point[]> = new Map(),
   shifts: ReadonlyMap<number, number> = new Map(),
 ): Spans {
-  const along = nodes.map((node, i) => {
+  return [...routeSection(nodes, paths, shifts, 0, nodes.length - 1)]
+}
+
+/** The drawn spans from one route node to another, in order, without building the rest of the route. */
+export function* routeSection(
+  nodes: readonly RouteNode[],
+  paths: ReadonlyMap<number, Point[]>,
+  shifts: ReadonlyMap<number, number>,
+  first: number,
+  last: number,
+): IterableIterator<Point[]> {
+  if (first < 0 || last >= nodes.length || first >= last) return
+  const along = (i: number) => {
+    const node = nodes[i]
     const before = nodes[i - 1]?.position
     const after = nodes[i + 1]?.position
     const travel = add(
@@ -59,14 +120,20 @@ export function routeSpans(
       after ? unit(sub(after, node.position)) : [0, 0],
     )
     return dot(node.forward, travel) < 0 ? scale(node.forward, -1) : node.forward
-  })
-  return nodes.slice(1).map((node, i) => {
+  }
+  let leaving = along(first)
+  for (let i = first; i < last; i++) {
     const path = paths.get(i)
-    if (path) return path
-    const curve = roadCurve(nodes[i].position, along[i], node.position, along[i + 1])
-    const [from, to] = [shifts.get(i) ?? 0, shifts.get(i + 1) ?? 0]
-    return from === 0 && to === 0 ? curve : offsetLine(curve, from, to)
-  })
+    const arriving = along(i + 1)
+    if (path) {
+      yield path
+    } else {
+      const curve = roadCurve(nodes[i].position, leaving, nodes[i + 1].position, arriving)
+      const [from, to] = [shifts.get(i) ?? 0, shifts.get(i + 1) ?? 0]
+      yield from === 0 && to === 0 ? curve : offsetLine(curve, from, to)
+    }
+    leaving = arriving
+  }
 }
 
 /** `points` moved to the right of the way they run (x east, z south), `from` metres at the first easing to

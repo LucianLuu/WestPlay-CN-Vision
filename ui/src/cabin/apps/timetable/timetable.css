@@ -1,0 +1,179 @@
+/* The passenger timetable (apps/timetable): a board of the coach's next call, its distance and times. */
+
+.tt-app {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 2px;
+  color: var(--text);
+}
+
+/* No passenger job: the clock, the words, the hint. */
+.tt-app.tt-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.tt-mark {
+  width: 72px;
+  height: 72px;
+  color: var(--text-dim);
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+.tt-empty-title {
+  margin: 0;
+  font-size: calc(30px * var(--text-scale, 1));
+  font-weight: 650;
+}
+
+.tt-empty-note {
+  margin: 0;
+  max-width: 420px;
+  font-size: calc(18px * var(--text-scale, 1));
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-dim);
+}
+
+.tt-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tt-kicker {
+  margin: 0;
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.tt-title {
+  margin: 0;
+  font-size: calc(32px * var(--text-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  /* A company's long name: two lines at most, the rest cut. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--apple-card-raised);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.tt-route {
+  margin: 2px 0 0;
+  font-size: calc(16px * var(--text-scale, 1));
+  font-weight: 500;
+  color: var(--text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tt-label {
+  margin: 0;
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+}
+
+.tt-value {
+  margin: 0;
+  font-size: calc(30px * var(--text-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-sub {
+  margin: 0;
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+/* Late, early or on time: one pill, the colour saying which. */
+.tt-status {
+  align-self: flex-start;
+  margin: 2px 0 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: calc(20px * var(--text-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-status.good {
+  color: var(--apple-green);
+  background: rgba(48, 209, 88, 0.16);
+}
+
+.tt-status.late {
+  color: var(--apple-red);
+  background: rgba(255, 66, 69, 0.18);
+}
+
+.tt-status.early {
+  color: var(--apple-orange);
+  background: rgba(255, 146, 48, 0.18);
+}
+
+.tt-status.unknown {
+  color: var(--text-dim);
+  background: var(--apple-card-raised);
+}
+
+/* The itinerary's legs, a row of them: behind (done), this one, and the ones to come. */
+.tt-legs {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.tt-leg {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  border-radius: 10px;
+  font-size: calc(16px * var(--text-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: rgba(118, 118, 128, 0.2);
+}
+
+.tt-leg.done {
+  color: var(--apple-green);
+  background: rgba(48, 209, 88, 0.14);
+}
+
+.tt-leg.current {
+  color: #06251a;
+  background: #4fd1a5;
+  box-shadow: 0 0 0 2px rgba(79, 209, 165, 0.35);
+}

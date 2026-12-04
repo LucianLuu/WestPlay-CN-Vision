@@ -1,12 +1,15 @@
-import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from 'react'
+import { PluginButton, usePlugins } from '../plugins/runtime'
 import { useAppIcon } from '../state/hooks'
 import { type AppId, APPS, RELEASED_APP_IDS } from '../state/apps'
+import { isBusLayout } from '../state/screen'
 import { useLaunchStyle } from '../state/launch'
-import { go, useCabin } from '../state/store'
+import { go, useCabin, useLive } from '../state/store'
 import { useText } from '../state/text'
 import { textScale } from '../state/textSize'
+import { iconScale } from '../state/iconSize'
 import { DRAG_FROM, releaseSpeed } from '../shell/dragScroll'
-import { CELL, COMPACT_CELL, EDGE_GIVE, LABEL_LINES, pagesOf, pageSize, rowLayout, settlePage } from './pages'
+import { EDGE_GIVE, homeCell, LABEL_LINES, pagesOf, pageSize, rowLayout, settlePage } from './pages'
 import './home.css'
 
 /**
@@ -17,8 +20,17 @@ import './home.css'
  * snapping, turned on again as a drag ended, jumped to the page before the smooth scroll began).
  */
 export function Home() {
+  // The plugins' own apps: those registered with a `launcher` place take a cell of their own in the grid, in that
+  // place, after the built-in apps around them (plugins/runtime.tsx `apps.register`).
+  const pluginApps = usePlugins((state) => state.apps)
+  // The timetable stands in passenger mode: a coach's screen (the game's bus layouts), or a passenger job running
+  // even before the screen settles on one. Left open with no job, it says there is no timetable (apps/timetable).
+  const coach = useLive((state) => state.coach)
+  const bus = useLive((state) => isBusLayout(state.screenLayout))
+  const appIds: string[] = RELEASED_APP_IDS.filter((id) => id !== 'timetable' || coach !== null || bus)
+  for (const app of pluginApps) appIds.splice(Math.min(app.launcher ?? appIds.length, appIds.length), 0, app.id)
   const pagesElement = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ columns: 4, rows: 2, compact: false, height: 0 })
+  const [size, setSize] = useState({ columns: 4, rows: 2, compact: false, width: 0, height: 0 })
   const [page, setPage] = useState(0)
   const track = useRef<HTMLDivElement>(null)
   // A press on the pages, and once it's moved sideways, the drag: where it began, its moves (time, x), and the screen
@@ -33,6 +45,7 @@ export function Home() {
   } | null>(null)
   // The labels grow with the player's Text Size, and the cells with them.
   const scale = textScale(useCabin((state) => state.textSize))
+  const icons = iconScale(useCabin((state) => state.iconSize))
   const names = useText().apps
   // Each app's label's lines as drawn (a long name takes two): the rows are as tall as their names need.
   const [lines, setLines] = useState<Partial<Record<AppId, number>>>({})
@@ -41,11 +54,13 @@ export function Home() {
     const element = pagesElement.current
     if (!element) return
     const measure = () => {
-      const next = { ...pageSize(element.clientWidth, element.clientHeight, scale), height: element.clientHeight }
+      const { clientWidth: width, clientHeight: height } = element
+      const next = { ...pageSize(width, height, scale, icons), width, height }
       setSize((current) =>
         current.columns === next.columns &&
         current.rows === next.rows &&
         current.compact === next.compact &&
+        current.width === next.width &&
         current.height === next.height
           ? current
           : next,
@@ -55,7 +70,7 @@ export function Home() {
     const resized = new ResizeObserver(measure)
     resized.observe(element)
     return () => resized.disconnect()
-  }, [scale])
+  }, [scale, icons])
 
   // The names' lines, at the columns' width: again as the columns, the text or its size change, and once the web
   // font is in (a fallback font's names wrap elsewhere).
@@ -72,7 +87,8 @@ export function Home() {
         const text = label.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
         found[app] = line > 0 ? Math.min(LABEL_LINES, Math.max(1, Math.round(text / line))) : 1
       }
-      setLines((current) => (RELEASED_APP_IDS.every((app) => current[app] === found[app]) ? current : found))
+      // The plugins' labels count as well: a plugin's name can take two lines, like a built-in app's.
+      setLines((current) => (Object.keys(found).every((app) => current[app as AppId] === found[app as AppId]) ? current : found))
     }
     count()
     let active = true
@@ -80,18 +96,18 @@ export function Home() {
     return () => {
       active = false
     }
-  }, [size.columns, size.compact, scale, names])
+  }, [size.columns, size.compact, size.width, scale, names, pluginApps])
 
-  const cell = size.compact ? COMPACT_CELL : CELL
+  const cell = homeCell(size.compact, icons)
   const rows = rowLayout(
     cell,
     scale,
     size.height,
     size.columns,
     size.rows,
-    RELEASED_APP_IDS.map((app) => lines[app] ?? 1),
+    appIds.map((app) => lines[app as AppId] ?? 1),
   )
-  const pages = pagesOf(RELEASED_APP_IDS, size.columns * rows.rows)
+  const pages = pagesOf(appIds, size.columns * rows.rows)
   const last = pages.length - 1
   const shown = Math.min(page, last)
 
@@ -178,6 +194,7 @@ export function Home() {
       <div
         ref={pagesElement}
         className={size.compact ? 'home-pages compact' : 'home-pages'}
+        style={{ '--home-icon-size': `${cell.icon}px` } as CSSProperties}
         // Its own drag (the page's drag to scroll leaves it: shell/dragScroll.ts).
         data-own-drag
         onPointerDown={down}
@@ -201,9 +218,10 @@ export function Home() {
                 rowGap: rows.gap,
               }}
             >
-              {apps.map((id) => (
-                <HomeApp key={id} app={id} />
-              ))}
+              {apps.map((id) => {
+                const plugin = pluginApps.find((app) => app.id === id)
+                return plugin ? <PluginButton key={id} app={plugin} home /> : <HomeApp key={id} app={id as AppId} />
+              })}
             </div>
           ))}
         </div>

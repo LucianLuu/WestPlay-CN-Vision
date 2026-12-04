@@ -34,6 +34,38 @@ describe('guidanceOf', () => {
     expect(guidanceOf([5000, 4000, 3000, 2000, 300, 0], [turn(4)], 3, 1500)?.then).toEqual({ kind: 'arrive' })
   })
 
+  it('advances the upcoming lane row with its maneuver', () => {
+    const close = [5000, 4000, 3000, 2800, 1000, 0]
+    const first: Maneuver = { ...turn(2), lanes: [[['right'], true]] }
+    const second: Maneuver = { ...turn(3, 'left'), lanes: [[['left'], true], [['left', 'straight'], true]] }
+    const before = guidanceOf(close, [first, second], 3, 3050)
+    expect(before?.step).toEqual({ kind: 'turn', maneuver: first })
+    expect(before?.then).toEqual({ kind: 'turn', maneuver: second })
+    const after = guidanceOf(close, [first, second], 4, 2900)
+    expect(after?.step).toEqual({ kind: 'turn', maneuver: second })
+    expect(after?.then).toBeNull()
+  })
+
+  it('shows the next ramp fork when nearby on the drawn route despite its scaled GPS distance', () => {
+    const first = turn(0, 'keep-right')
+    const second: Maneuver = { ...turn(2, 'keep-left'), lanes: [[['left'], true], [['right'], false]] }
+    const gps = [1078748, 1077569, 1076932, 0]
+    const geometry = {
+      nodes: [0, 63, 96, 180].map((x) => ({ position: [x, 0] as [number, number], forward: [1, 0] as [number, number] })),
+      paths: new Map<number, [number, number][]>(),
+      shifts: new Map<number, number>(),
+    }
+    const before = guidanceOf(gps, [first, second], 0, 1079032, geometry)
+    expect(before?.distance).toBe(284)
+    expect(before?.then).toEqual({ kind: 'turn', maneuver: second })
+    expect(guidanceOf(gps, [first, second], 2, 1077289, geometry)?.step).toEqual({ kind: 'turn', maneuver: second })
+    expect(guidanceOf(gps, [first, second], 0, 1079032, { ...geometry, activeEnd: 1 })?.then).toBeNull()
+
+    // Geographically close forks can still have a long loop between them.
+    geometry.paths.set(0, [[0, 0], [0, 150], [63, 0]])
+    expect(guidanceOf(gps, [first, second], 0, 1079032, geometry)?.then).toBeNull()
+  })
+
   it('leads to the destination after the last turn, and nothing without a route', () => {
     expect(guidanceOf(distances, [turn(2)], 4, 1500)).toEqual({ step: { kind: 'arrive' }, distance: 1500, then: null })
     expect(guidanceOf(distances, [], 0, 0)).toBeNull()

@@ -83,6 +83,7 @@ export function nextRouteArrow(
   const fromSpan = routeArrowSpan(active, next, progress)
   for (const turn of maneuvers) {
     if (turn.node < fromSpan) continue
+    if (turn.node < fromSpan || turn.turn === 'straight') continue
     const junction = active[turn.node]
     if (!junction) break
     const within = progress?.span === turn.node && progress.distance <= ROUTE_ARROW_MAX_OFFSET ? progress : null
