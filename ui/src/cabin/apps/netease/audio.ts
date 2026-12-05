@@ -115,6 +115,13 @@ export function load(url: string, at = 0): void {
     // A stale element can sit on a failed/ended stream and refuse to start again (which read as "no sound
     // after a song change"): a new song always gets a clean source, and its own error cleared.
     audio.onerror = null
+    // The layer serves a song's bytes from this machine (`/api/stream`, with its own CORS header). `anonymous`
+    // is what lets the cab's graph be handed those bytes at all: without it the element is treated as playing
+    // another origin's stream, the graph gets nothing to place, and the song runs in silence (owner
+    // 2026-12-05). A link that isn't the layer's own is left as it was, so a page outside the host still plays.
+    const local = url.startsWith('http://127.0.0.1:')
+    if (local && audio.crossOrigin !== 'anonymous') audio.crossOrigin = 'anonymous'
+    else if (!local && audio.crossOrigin) audio.removeAttribute('crossorigin')
     audio.src = url
     audio.load()
     wake()

@@ -26,7 +26,9 @@ Routes (all `GET` or `POST` with a JSON body, all under `/api/`):
 
 import json
 import threading
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import kugou
@@ -35,6 +37,14 @@ from .api import Client, NeteaseError
 # The account, as this layer holds it. One at a time, like a phone's own player.
 _lock = threading.Lock()
 _state = {"cookie": "", "nickname": "", "userId": 0}
+
+# Reading a song's bytes through the layer (`/api/stream`): the CDN wants a browser's name, and a song takes a
+# while to come down over a slow line.
+STREAM_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+STREAM_TIMEOUT = 30
 
 # The sign-in in flight: the client that asked for the code, kept so its cookie jar outlives a poll. `None`
 # between sign-ins. A fresh client per poll threw the session away, and with it the account's token.
@@ -261,6 +271,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _audio_stream(self, url: str) -> None:
+        """A song's audio: the service's own bytes, ranges and all (the page's `<audio>` seeks with them).
+
+        Served from here rather than handed to the page as the service's address. The cab's audio graph takes
+        the element in (`apps/cabSound.ts`), and a graph fed another origin's bytes with no CORS answer is handed
+        nothing: the song played, its clock ran, and no sound came out (owner 2026-12-05). This layer is
+        `http://127.0.0.1` and the page `https://westplay.cabin`, so its own answer needs the header too —
+        KuGou's songs come through here for the same reason, and they were the ones that could be heard.
+        """
+        range_header = self.headers.get("Range") or ""
+        wanted = {"User-Agent": STREAM_UA}
+        if range_header:
+            wanted["Range"] = range_header
+        try:
+            answer = urllib.request.urlopen(urllib.request.Request(url, headers=wanted), timeout=STREAM_TIMEOUT)
+            status = answer.status
+        except urllib.error.HTTPError as error:
+            # A range past the end (416), or a link gone: the service's own answer, passed on as it gave it.
+            answer = error
+            status = error.code
+        try:
+            body = answer.read()
+        finally:
+            answer.close()
+        self.send_response(status)
+        self.send_header("Content-Type", answer.headers.get("Content-Type") or "audio/mpeg")
+        self.send_header("Content-Length", str(len(body)))
+        content_range = answer.headers.get("Content-Range")
+        if content_range:
+            self.send_header("Content-Range", content_range)
+        self.send_header("Accept-Ranges", answer.headers.get("Accept-Ranges") or "bytes")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_OPTIONS(self) -> None:  # noqa: N802 - the base class's name
         self._send({})
 
@@ -325,7 +370,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/lyric":
                 return self._send(_lyric_answer(_client().lyric(number("id"))))
             if path == "/api/url":
-                return self._send(_url_answer(_client().song_url([number("id")], number("br", 320000))))
+                # Answered with this layer's own `/api/stream`, not the service's address: see `_audio_stream`.
+                return self._send(
+                    _url_answer(
+                        _client().song_url([number("id")], number("br", 320000)),
+                        self.server.server_address[1],
+                    )
+                )
+            if path == "/api/stream":
+                return self._audio_stream(one("u"))
             if path == "/api/toplists":
                 return self._send(_toplists_answer(_client().toplists()))
             if path == "/api/playlist":
@@ -458,13 +511,19 @@ def _lyric_answer(answer: dict) -> dict:
     }
 
 
-def _url_answer(answer: dict) -> dict:
+def _url_answer(answer: dict, port: int) -> dict:
     entries = answer.get("data") or []
     if not entries:
         return {"url": "", "bitrate": 0}
     first = entries[0]
+    direct = first.get("url") or ""
     return {
-        "url": first.get("url") or "",
+        # Through this layer (`/api/stream`), which answers with the service's own bytes and its own CORS
+        # header. An element fed another origin's bytes with no CORS answer hands the cab's audio graph
+        # nothing to place: it played, its clock ran, and nothing was heard (owner 2026-12-05). KuGou's
+        # songs are served the same way, which is why they came through and this did not.
+        "url": f"http://127.0.0.1:{port}/api/stream?u={urllib.parse.quote(direct, safe='')}" if direct else "",
+        "direct": direct,
         "bitrate": first.get("br") or 0,
         "size": first.get("size") or 0,
         # -110 is "no right to this one": the page says so rather than playing silence.
