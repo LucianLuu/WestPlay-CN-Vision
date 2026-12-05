@@ -46,6 +46,11 @@ STREAM_UA = (
 )
 STREAM_TIMEOUT = 30
 
+# The hosts a song's bytes may come from: the service's own CDNs. This route answers on the loopback with
+# `Access-Control-Allow-Origin: *`, so without a list any page a player has open could fetch an address of its
+# own choosing through the layer — anything on their network, read back.
+STREAM_HOSTS = ("music.126.net", "126.net", "127.net", "netease.com", "music.163.com")
+
 # The sign-in in flight: the client that asked for the code, kept so its cookie jar outlives a poll. `None`
 # between sign-ins. A fresh client per poll threw the session away, and with it the account's token.
 _signin: "Client | None" = None
@@ -281,6 +286,10 @@ class Handler(BaseHTTPRequestHandler):
         KuGou's songs come through here for the same reason, and they were the ones that could be heard.
         """
         range_header = self.headers.get("Range") or ""
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        if not any(host == allowed or host.endswith("." + allowed) for allowed in STREAM_HOSTS):
+            self._send({"error": "not a song address", "host": host}, 403)
+            return
         wanted = {"User-Agent": STREAM_UA}
         if range_header:
             wanted["Range"] = range_header
