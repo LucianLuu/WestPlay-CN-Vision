@@ -880,6 +880,7 @@ function PlayerBar({ aside }: { aside: boolean }) {
   const sound = useKuGou((state) => state.sound)
   const position = useKuGou((state) => state.position)
   const duration = useKuGou((state) => state.duration)
+  const spatialOn = useKuGou((state) => state.spatialOn)
   const song = playback ? playback.tracks[playback.index] : undefined
   if (!playback || !song) {
     return (
@@ -916,6 +917,16 @@ function PlayerBar({ aside }: { aside: boolean }) {
         </button>
       </div>
       <Bar position={position} duration={duration} share={share} />
+      <button
+        type="button"
+        className={`kg-foot-spatial${spatialOn ? ' on' : ''}`}
+        aria-label={spatialOn ? '关闭空间音频' : '开启空间音频'}
+        aria-pressed={spatialOn}
+        title="空间音频"
+        onClick={() => setSpatial(!spatialOn)}
+      >
+        <SpaceGlyph />
+      </button>
       <button type="button" className="kg-foot-lyric" aria-label="歌词" onClick={() => useKuGou.getState().setNow(true)}>
         <LyricsGlyph />
       </button>

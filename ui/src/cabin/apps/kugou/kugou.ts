@@ -364,13 +364,16 @@ function keptSpatial(): boolean {
  * element's own path left as it was (the graph exists only once it has been asked for).
  */
 export function setSpatial(on: boolean): void {
-  useKuGou.setState({ spatialOn: on })
+  // Off, nothing is built: the element's own path stays exactly as it was. On, a graph the browser refuses
+  // to let us read (CORS, no Web Audio) leaves the switch off rather than lit and silent.
+  const built = spatial.set(on)
+  const held = on && built
+  useKuGou.setState({ spatialOn: held })
   try {
-    window.localStorage.setItem(SPATIAL_KEY, on ? 'on' : 'off')
+    window.localStorage.setItem(SPATIAL_KEY, held ? 'on' : 'off')
   } catch {
     // Storage blocked: the switch holds for this run only.
   }
-  spatial.set(on)
 }
 
 /** The level a fade holds the sound at (0 to 1): the cab's quiet with the game, its reverse, a pause's ramp. */

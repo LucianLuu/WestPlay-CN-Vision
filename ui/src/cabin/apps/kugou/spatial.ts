@@ -13,17 +13,23 @@
  */
 
 /** How much room the effect adds when it is on, and how much wider it puts the stereo image. */
-const ROOM = 0.17
+const ROOM = 0.22
 const WIDTH = 1.85
 
 /** How long the room takes to answer, seconds. */
-const ROOM_SECONDS = 0.85
+const ROOM_SECONDS = 1.0
+
+/**
+ * The master's level with the effect on. Widening adds side energy on top of the mid, which alone would make
+ * the song ~2 dB louder — so the switch would read as a volume change instead of a space. This brings it back.
+ */
+const LEVEL = 0.82
 
 export interface SpatialSwitch {
   /** Whether the effect is on. */
   readonly on: boolean
-  /** Turns the room and the extra width on or off, ramped over a moment. */
-  set(next: boolean): void
+  /** Turns the room and the extra width on or off, ramped over a moment. False: the graph could not be built. */
+  set(next: boolean): boolean
   /** Wakes the context, which browsers keep asleep until a gesture. */
   wake(): void
 }
@@ -33,6 +39,8 @@ interface Graph {
   /** The dry path (the mix as it is) and the room's: off, the dry is the whole of it, untouched. */
   dry: GainNode
   wet: GainNode
+  /** The graph's own output level, which keeps the effect from reading as a volume change. */
+  master: GainNode
   /** The two halves of the side signal, which the extra width scales (and flips for the right channel). */
   sideL: GainNode
   sideR: GainNode
@@ -124,7 +132,7 @@ function build(audio: HTMLAudioElement): Graph {
   wet.connect(master)
   master.connect(context.destination)
 
-  return { context, dry, wet, sideL, sideR }
+  return { context, dry, wet, master, sideL, sideR }
 }
 
 /** Listens to `audio` through the graph, making it once; a failure leaves the element playing as it was. */
@@ -157,6 +165,7 @@ export function attachSpatial(audio: HTMLAudioElement): SpatialSwitch {
     made.wet.gain.setTargetAtTime(next ? ROOM : 0, now, 0.09)
     // Off, the dry is exactly what came in: the mix is rebuilt only to be the same, sample for sample.
     made.dry.gain.setTargetAtTime(next ? 0.9 : 1, now, 0.09)
+    made.master.gain.setTargetAtTime(next ? LEVEL : 1, now, 0.09)
     made.sideL.gain.setTargetAtTime(0.5 * (next ? WIDTH : 1), now, 0.09)
     made.sideR.gain.setTargetAtTime(-0.5 * (next ? WIDTH : 1), now, 0.09)
   }
@@ -165,10 +174,12 @@ export function attachSpatial(audio: HTMLAudioElement): SpatialSwitch {
     get on() {
       return on
     },
-    set(next: boolean) {
+    set(next: boolean): boolean {
       on = next
+      const built = !!ensure()
       scale(next)
-      if (next) wake()
+      if (next && built) wake()
+      return built
     },
     wake,
   }
