@@ -1690,6 +1690,51 @@
   color: rgb(255 255 255 / 0.66);
 }
 
+/* 空间音频: a pill at the end of the volume row — the glyph, then its name; lit while the room is on. */
+.kg-now-spatial {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  height: 34px;
+  padding: 0 13px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(255 255 255 / 0.05);
+  color: rgb(255 255 255 / 0.62);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.kg-now-spatial:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.11);
+  border-color: rgb(255 255 255 / 0.24);
+}
+
+.kg-now-spatial.on {
+  color: #9fd2ff;
+  border-color: rgb(124 192 255 / 0.55);
+  background: rgb(124 192 255 / 0.14);
+  box-shadow: 0 0 14px rgb(124 192 255 / 0.22), inset 0 0 10px rgb(124 192 255 / 0.08);
+}
+
+.kg-now-spatial.on svg {
+  filter: drop-shadow(0 0 4px rgb(124 192 255 / 0.55));
+}
+
+/* On a narrow panel the row keeps the slider its room: the switch becomes its glyph alone. */
+@media (max-width: 1000px) {
+  .kg-now-spatial {
+    padding: 0 9px;
+  }
+
+  .kg-now-spatial span {
+    display: none;
+  }
+}
+
 /* A playlist's own cover is square, as the client's are; its name's first letter stands in when it has none. */
 .kg-card-cover-square {
   aspect-ratio: 1 / 1;
