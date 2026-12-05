@@ -1689,6 +1689,26 @@
   }
 }
 
+/* A screen too narrow to hold the controls beside the volume. At full width they're centred in equal side
+   columns, the volume at the right end; on a coach's or a 7" screen the volume's column (a fixed share of the
+   page, `min(280px, 26cqw)`) is wider than the space left beside the controls, so it runs over them while the
+   left stays empty (owner 2026-12-06). Here the row wraps instead: side by side while they fit, the volume
+   under the controls when they don't — never over them. */
+@container ne-now (max-width: 1180px) {
+  .ne-app .ne-now-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px 30px;
+  }
+
+  .ne-app .ne-volume {
+    width: min(280px, 32cqw);
+    min-width: 180px;
+  }
+}
+
 /* --- The words -------------------------------------------------------------------------------------------- */
 
 .ne-app .ne-lyrics-card {
