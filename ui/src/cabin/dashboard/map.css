@@ -131,18 +131,20 @@
   color: #14161a;
 }
 
-/* Over the live map, which redraws some eighty times a second: its blur is worked out again with each of those, and
-   even 8px alone took the page from 128 to 42 fps. So the glass here is drawn, not sampled — the theme's tint deeper
-   (a blur used to even out what showed through it; without one the map's own lines read through the pill), the light
-   along its top rim, the shadow it casts. */
-.eta-pill.glass,
-.map-zoom.glass {
-  backdrop-filter: none;
-  background-color: rgb(from var(--glass) r g b / 0.84);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.35),
-    0 8px 24px rgb(0 0 0 / 0.22),
-    0 0 2px rgb(0 0 0 / 0.28);
+/* Liquid Glass over the live map again (owner 2026-12-05). It was drawn, not sampled, for a while: the map under
+   it redraws some eighty times a second, and the blur is worked out anew with each of those. Measured again this
+   build, with the map tile at 1134x686: blur(16px) and blur(8px) over it both held 165 fps, and so did the glass's
+   own lens. Where it does cost, the tint is a little deeper than a widget's — a blur alone left the map's lines
+   reading through the words — so the glass still carries the theme's colour, only more of it. */
+.shell .eta-pill.glass,
+.shell .map-zoom.glass {
+  --glass: rgb(16 18 24 / 0.56);
+}
+
+/* The light look's, which writes its words dark: the white carries more, or the map's lines cross them. */
+.shell.appearance-light .eta-pill.glass,
+.shell.appearance-light .map-zoom.glass {
+  --glass: rgb(255 255 255 / 0.66);
 }
 
 .eta-pill b {
