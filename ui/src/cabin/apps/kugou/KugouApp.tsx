@@ -10,7 +10,6 @@ import {
   type Rank,
   type Song,
   followLayer,
-  setSpatial,
   setVolume,
   useKuGou,
 } from './kugou'
@@ -85,18 +84,6 @@ const ChartGlyph = () => <Glyph d="M5 19v-5M10 19v-9M15 19v-13M20 19v-3" />
 const MicGlyph = () => <Glyph d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3ZM6 11a6 6 0 0 0 12 0M12 17v3" />
 // 听书's own (a book), 我的收藏 (a heart), and the QR sign-in's four corners.
 const BookGlyph = () => <Glyph d="M5 5h6v14H5zM13 5h6v14h-6zM11 5v14" />
-/** 空间音频: a listener in the middle of a room, its sound reaching out both ways. */
-const SpaceGlyph = () => (
-  <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true" fill="none">
-    <circle cx="12" cy="12" r="2.6" fill="currentColor" />
-    <path
-      d="M7.4 8a6.4 6.4 0 0 0 0 8M16.6 8a6.4 6.4 0 0 1 0 8M4.3 5.2a9.6 9.6 0 0 0 0 13.6M19.7 5.2a9.6 9.6 0 0 1 0 13.6"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-    />
-  </svg>
-)
 const HeartGlyph = () => <Glyph d="M12 19s-7-4.3-7-9a3.8 3.8 0 0 1 7-1.6A3.8 3.8 0 0 1 19 10c0 4.7-7 9-7 9z" />
 const QrGlyph = () => (
   <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden="true" fill="none">
@@ -880,7 +867,6 @@ function PlayerBar({ aside }: { aside: boolean }) {
   const sound = useKuGou((state) => state.sound)
   const position = useKuGou((state) => state.position)
   const duration = useKuGou((state) => state.duration)
-  const spatialOn = useKuGou((state) => state.spatialOn)
   const song = playback ? playback.tracks[playback.index] : undefined
   if (!playback || !song) {
     return (
@@ -917,16 +903,6 @@ function PlayerBar({ aside }: { aside: boolean }) {
         </button>
       </div>
       <Bar position={position} duration={duration} share={share} />
-      <button
-        type="button"
-        className={`kg-foot-spatial${spatialOn ? ' on' : ''}`}
-        aria-label={spatialOn ? '关闭空间音频' : '开启空间音频'}
-        aria-pressed={spatialOn}
-        title="空间音频"
-        onClick={() => setSpatial(!spatialOn)}
-      >
-        <SpaceGlyph />
-      </button>
       <button type="button" className="kg-foot-lyric" aria-label="歌词" onClick={() => useKuGou.getState().setNow(true)}>
         <LyricsGlyph />
       </button>
@@ -998,7 +974,6 @@ function NowPlayingView() {
   const wordsFor = useKuGou((state) => state.wordsFor)
   const wordsFailed = useKuGou((state) => state.wordsFailed)
   const volume = useKuGou((state) => state.volume)
-  const spatialOn = useKuGou((state) => state.spatialOn)
   const song = playback ? playback.tracks[playback.index] : undefined
 
   if (!open || !playback || !song) return null
@@ -1060,18 +1035,6 @@ function NowPlayingView() {
             onChange={(event) => setVolume(Number(event.target.value))}
           />
           <span className="kg-now-volume-num">{Math.round(volume * 100)}</span>
-          {/* 空间音频: the song heard in a room around the cab rather than in front of it. */}
-          <button
-            type="button"
-            className={`kg-now-spatial${spatialOn ? ' on' : ''}`}
-            aria-label={spatialOn ? '关闭空间音频' : '开启空间音频'}
-            aria-pressed={spatialOn}
-            title="空间音频"
-            onClick={() => setSpatial(!spatialOn)}
-          >
-            <SpaceGlyph />
-            <span>空间音频</span>
-          </button>
         </div>
       </div>
       <div className="kg-now-words">

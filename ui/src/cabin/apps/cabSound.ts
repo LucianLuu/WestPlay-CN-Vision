@@ -100,6 +100,9 @@ class CabGraph {
   private cabNodes: AudioNode[] = []
   private wired: Speaker[] | null | undefined = undefined
   private placed: CabHead | null = null
+  /** Whether the speakers are really wired: with none (or a graph that failed to build) the dry path stays
+   * open, so the sound is never lost to an effect that isn't there. */
+  private cabBuilt = false
   on = false
 
   constructor(element: HTMLAudioElement) {
@@ -128,8 +131,8 @@ class CabGraph {
   /** On or off, ramped (a click would be heard as the truck's walls closing). */
   apply(): void {
     const now = this.context.currentTime
-    // Only with speakers and a head is there a cab to play through: otherwise the sound is the element's.
-    const playable = this.on && !!cab.speakers && !!cab.head
+    // Only with speakers wired is there a cab to play through: otherwise the sound is the element's, always.
+    const playable = this.on && this.cabBuilt
     this.dry.gain.setTargetAtTime(playable ? 0 : 1, now, 0.06)
     this.speakersIn.gain.setTargetAtTime(playable ? 1 : 0, now, 0.06)
   }
@@ -137,10 +140,16 @@ class CabGraph {
   /** The tone, the walls, the speakers: set as the cab changed. */
   rewire(): void {
     if (this.context.state === 'suspended' && this.on) void this.context.resume().catch(() => {})
-    this.setTone(false)
-    this.setWalls()
-    this.buildSpeakers()
-    this.placeHead()
+    try {
+      this.setTone(false)
+      this.setWalls()
+      this.buildSpeakers()
+      this.placeHead()
+    } catch {
+      // A node the browser refused: the speakers stay shut and the dry path open — the song plays as it is,
+      // never to nothing.
+      this.cabBuilt = false
+    }
     this.apply()
   }
 
@@ -180,6 +189,7 @@ class CabGraph {
     this.cabNodes = []
     this.speakersIn.disconnect()
     this.wired = speakers
+    this.cabBuilt = false
     if (!speakers || speakers.length === 0) return
 
     const { context } = this
@@ -257,6 +267,8 @@ class CabGraph {
       node.connect(panner)
       panner.connect(out)
     }
+    // Every speaker placed: the cab is really there to be played through.
+    this.cabBuilt = true
   }
 
   /** The head in the listener, moving only past the hold-still rule. */

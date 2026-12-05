@@ -225,8 +225,6 @@ interface KuGouState {
   volume: number
   /** The level a fade holds the sound at (1: none), as the cab's players' `sendVolume` sets it. */
   fade: number
-  /** 空间音频: whether the room sits over the song (the player's own pick, kept between runs). */
-  spatialOn: boolean
   /** A song the service wouldn't give (its words, said for a moment). */
   blocked: string
   /** The skipping stopped because the whole list was refused. */
@@ -348,32 +346,14 @@ export function volumeNow(): number {
   return useKuGou.getState().volume
 }
 
-/** Where the room's switch is kept between runs: it starts off, and only the player turns it on. */
-const SPATIAL_KEY = 'westplay-kugou-spatial'
-
-function keptSpatial(): boolean {
-  try {
-    return window.localStorage.getItem(SPATIAL_KEY) === 'on'
-  } catch {
-    return false
-  }
-}
-
 /**
- * Turns 空间音频 on or off: the room and the wider image over the song, ramped in — and, with it off, the
- * element's own path left as it was (the graph exists only once it has been asked for).
+ * Puts the song through the truck's speakers, as every other player in this cab is (KuGou has no switch of its
+ * own any more: the speakers are simply how music sounds here). Where the graph can't be made — a browser that
+ * refuses Web Audio, an element it won't let be read — `spatial.set` says so and the element keeps playing on
+ * its own, exactly as it did.
  */
-export function setSpatial(on: boolean): void {
-  // The element goes into the cab's graph the first time this is asked for: from then on its sound can only
-  // come out through it, so a graph the browser refuses to make leaves the switch off rather than lit and silent.
-  const built = spatial.set(on)
-  const held = on && built
-  useKuGou.setState({ spatialOn: held })
-  try {
-    window.localStorage.setItem(SPATIAL_KEY, held ? 'on' : 'off')
-  } catch {
-    // Storage blocked: the switch holds for this run only.
-  }
+function holdSpatial(): void {
+  spatial.set(true)
 }
 
 /** The level a fade holds the sound at (0 to 1): the cab's quiet with the game, its reverse, a pause's ramp. */
@@ -478,10 +458,10 @@ async function start(index: number): Promise<void> {
     audio.src = found.url
     audio.currentTime = 0
     soundLevel()
-    // The room, when the player keeps it on: woken here, with the gesture that starts the song (a context
-    // left asleep would play nothing). Off, the element's own path is untouched.
+    // The cab's speakers, woken here with the gesture that starts the song (a context left asleep would play
+    // nothing). With no graph to be made, the element plays on its own.
     spatial.wake()
-    if (state.spatialOn) spatial.set(true)
+    holdSpatial()
     // Each song comes in from silence (as the app's own pause and play do), not with a cut.
     setFade(0)
     await audio.play()
@@ -526,7 +506,6 @@ export const useKuGou = create<KuGouState>((set, get) => ({
   duration: 0,
   volume: keptVolume(),
   fade: 1,
-  spatialOn: keptSpatial(),
   blocked: '',
   blockedAll: false,
   nowOpen: false,
