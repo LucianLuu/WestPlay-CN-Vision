@@ -68,8 +68,16 @@ pub struct MapContent {
 
 impl Mod {
     /// Whether it matters to the map `map` (a profile's): it has sectors of that map, or definitions any map
-    /// is drawn from, or what it holds is hidden (it may hold the map's junction models).
+    /// is drawn from, or what it holds is hidden (it may hold the map's junction models). A mod whose manifest
+    /// says what it is and that it isn't a map is not the map's, whatever its archive replaces (owner
+    /// 2026-12-06): WE's winter pack brings the base map's own sectors, its road looks among them, and was
+    /// given a map of its own for it.
     pub fn affects_map(&self, map: &str) -> bool {
+        let says_other =
+            !self.categories.is_empty() && !self.categories.iter().any(|c| c.eq_ignore_ascii_case("map"));
+        if says_other {
+            return false;
+        }
         self.map.sectors.iter().any(|sectors| sectors == map) || self.map.definitions || self.map.hidden
     }
 
@@ -485,10 +493,14 @@ impl ModFiles {
         let definitions =
             defines(&self.list("def").1, &MAP_DEFINITIONS) || defines(&self.list("def/world").1, &WORLD_DEFINITIONS);
         // An archive listing no folder at its root hides them (a folder or a zip always shows its own): it may
-        // hold the map's models (ProMods' do), unless its manifest says what it is and that isn't a map (a
-        // truck: the Actros L Addon, whose root doesn't list). A mod of no categories is still taken so: WE's map,
-        // whose manifest calls it `graphics`, is one such archive.
-        let hidden = matches!(self, Self::Archive(_)) && self.list("").0.is_empty() && categories.is_empty();
+        // hold the map's models (ProMods' do). One that holds a vehicle is not the map's: HVT's buses are built
+        // that way, and each was given a map of its own (owner 2026-12-06). One of no categories with neither is
+        // still taken so (WE's map is one such archive).
+        let hidden = matches!(self, Self::Archive(_))
+            && self.list("").0.is_empty()
+            && categories.is_empty()
+            && self.list("vehicle").1.is_empty()
+            && self.list("def/vehicle").1.is_empty();
         MapContent { sectors, definitions, hidden }
     }
 }
