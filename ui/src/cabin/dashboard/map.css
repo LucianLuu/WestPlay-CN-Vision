@@ -131,6 +131,13 @@
   color: #14161a;
 }
 
+/* Over the live map, which redraws every frame the truck moves: its blur is worked out again with each of those
+   (measured on the cabin page: 33 fps with it, 90 with the glass over the map taken flat). What is behind it here is
+   a flat wash of road and land, so the blur has nothing to soften that its tint does not already flatten. */
+.eta-pill.glass {
+  backdrop-filter: none;
+}
+
 .eta-pill b {
   font-weight: 700;
 }

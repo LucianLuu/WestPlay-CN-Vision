@@ -113,6 +113,11 @@
   border-radius: 32px;
 }
 
+/* Over the map, as the ETA pill (map.css): its displacement lens is reworked with every redraw of the map under it. */
+.map-zoom.glass {
+  backdrop-filter: none;
+}
+
 .map-zoom-divider {
   width: 34px;
   height: 1.5px;

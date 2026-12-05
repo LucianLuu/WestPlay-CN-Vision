@@ -32,6 +32,12 @@
   transition-duration: 160ms;
 }
 
+/* Away, its lens is not drawn: a backdrop filter costs its picture every frame even at blur(0), and this one's is a
+   displacement filter (liquidGlass.css). */
+.volume-hud:not(.shown) .volume-hud-pill {
+  backdrop-filter: none;
+}
+
 .volume-hud-pill {
   display: flex;
   align-items: center;

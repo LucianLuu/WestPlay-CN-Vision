@@ -83,6 +83,12 @@
   transition-delay: 0s;
 }
 
+/* Down, it costs nothing: a backdrop filter is worked out whether its element is seen or not, and this one covers a
+   thousand pixels across (measured on the cabin page over a redrawing map: 33 fps with it down, 165 without). */
+.keyboard:not(.shown) {
+  backdrop-filter: none;
+}
+
 .keyboard-row {
   display: flex;
   justify-content: center;
