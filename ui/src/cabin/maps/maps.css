@@ -113,7 +113,8 @@
   border-radius: 32px;
 }
 
-/* Over the map, as the ETA pill (map.css): its displacement lens is reworked with every redraw of the map under it. */
+/* Over the map, as the ETA pill (map.css draws that glass instead of sampling it): its lens is reworked with every
+   redraw of the map under it, so it takes the same drawn glass. */
 .map-zoom.glass {
   backdrop-filter: none;
 }

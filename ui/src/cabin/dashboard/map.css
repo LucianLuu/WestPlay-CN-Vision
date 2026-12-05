@@ -131,11 +131,18 @@
   color: #14161a;
 }
 
-/* Over the live map, which redraws every frame the truck moves: its blur is worked out again with each of those
-   (measured on the cabin page: 33 fps with it, 90 with the glass over the map taken flat). What is behind it here is
-   a flat wash of road and land, so the blur has nothing to soften that its tint does not already flatten. */
-.eta-pill.glass {
+/* Over the live map, which redraws some eighty times a second: its blur is worked out again with each of those, and
+   even 8px alone took the page from 128 to 42 fps. So the glass here is drawn, not sampled — the theme's tint deeper
+   (a blur used to even out what showed through it; without one the map's own lines read through the pill), the light
+   along its top rim, the shadow it casts. */
+.eta-pill.glass,
+.map-zoom.glass {
   backdrop-filter: none;
+  background-color: rgb(from var(--glass) r g b / 0.84);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 8px 24px rgb(0 0 0 / 0.22),
+    0 0 2px rgb(0 0 0 / 0.28);
 }
 
 .eta-pill b {
