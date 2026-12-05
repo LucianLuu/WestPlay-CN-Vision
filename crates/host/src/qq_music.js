@@ -1526,8 +1526,29 @@
   let throughCab = false
   let headReady = false
   let cabGaveUp = false
+  // Songs in a row the cab would not play. One is that song's own bad luck (a 403 on its stream, a network drop
+  // mid-load); three running is a page this browser won't take into the graph, and there the cab is given up.
+  let cabFailures = 0
   const sound = window.westplayCabSound?.(() => (throughCab && headReady ? player?.audio : null), post)
   if (sound) window.setInterval(() => sound.tick?.(), 250)
+
+  /**
+   * This song plays plainly instead of through the cab, and the cab is asked again for the next one.
+   *
+   * It used to be given up for good on the first refused song, and a player heard the truck's speakers go quiet
+   * for every song after one bad stream — a mistaking of the song for the cab (owner 2026-12-05: "qq音乐的空间音频
+   * 容易误判然后导致空间音频消失"). Three in a row still means the cab, and then it is given up.
+   */
+  const giveUpCabForSong = () => {
+    throughCab = false
+    cabFailures += 1
+    if (cabFailures < 3) {
+      post({ qqProbe: 'the cab refused this song (' + cabFailures + ' in a row); played plainly, asked again next song' })
+      return
+    }
+    cabGaveUp = true
+    post({ qqProbe: 'the cab refused three songs running; playing plainly from here' })
+  }
 
   const audio = () => {
     if (!player.audio) {
@@ -1559,6 +1580,9 @@
         // The element's own error, before or after play() answered: the code is what tells a format the
         // browser can't take from a host that refused it.
         const media = event?.target
+        // Aborted is not a refusal: the element's stream was taken off it on purpose (a song changed, an element
+        // given up and removed). Read as the cab refusing the song, it gave the cab up for good (owner 2026-12-05).
+        if (media?.error?.code === 1) return
         const address = String(media?.src || '')
         const said = streams.get(address)
         if (media?.error) {
@@ -1579,11 +1603,9 @@
           // file the browser can't decode, and only the status says which.
           probeStream(address)
         }
-        // Taken into the cab and refused there: given up, and this song played plainly instead.
+        // Taken into the cab and refused there: this song played plainly instead (the cab asked again next one).
         if (throughCab && !cabGaveUp) {
-          cabGaveUp = true
-          throughCab = false
-          post({ qqProbe: 'the cab refused the song; giving it up and playing plainly' })
+          giveUpCabForSong()
           const at = media?.currentTime || 0
           try {
             media?.pause()
@@ -1709,11 +1731,17 @@
           second.at.toFixed(1) +
           's',
       })
-      // Time moving and silence both times: not a quiet passage, and not a stall.
-      if (!first.quiet || !second.quiet || second.at - first.at < 0.4) return
+      // Time moving: not a stall. Sound in either ear at either moment: the cab is playing it.
+      const moved = second.at - first.at >= 0.4
+      if (!moved) return
+      if (!first.quiet && !second.quiet) {
+        // Heard through the cab, both times: whatever went wrong before is behind it.
+        cabFailures = 0
+        return
+      }
+      if (!first.quiet || !second.quiet) return
       post({ qqProbe: 'the cab plays nothing at all; playing as it is' })
-      cabGaveUp = true
-      throughCab = false
+      giveUpCabForSong()
       const at = second.at
       const src = element.currentSrc || element.src
       try {
@@ -1960,9 +1988,7 @@
           // couldn't be made): given up for good, and this song played plainly instead. Without this
           // the element stayed on the refused path and the song never played at all.
           if (throughCab && !cabGaveUp) {
-            cabGaveUp = true
-            throughCab = false
-            post({ qqProbe: 'the cab refused the song; giving it up and playing plainly' })
+            giveUpCabForSong()
             const fresh = audio()
             if (!fresh.paused) fresh.pause()
             try {

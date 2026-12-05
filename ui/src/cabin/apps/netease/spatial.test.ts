@@ -36,7 +36,15 @@ describe('the cab sound (spatial.ts)', () => {
   })
 
   it('accepts a source element without a cab and without throwing', () => {
-    const element = { onplay: null, onpause: null } as unknown as HTMLAudioElement
+    const element = {
+      onplay: null,
+      onpause: null,
+      src: '',
+      paused: true,
+      readyState: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as HTMLAudioElement
     expect(() => setSource(element)).not.toThrow()
   })
 
