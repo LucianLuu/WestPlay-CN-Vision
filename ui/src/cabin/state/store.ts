@@ -48,6 +48,7 @@ import {
 } from '../apps/web/webapp'
 import { receiveAnswer, receiveState, useYouTube } from '../apps/youtube/youtube'
 import { receiveCab } from '../apps/netease/spatial'
+import { receiveCab as receiveCabSound } from '../apps/cabSound'
 import { receiveFolder, receivePlayback as receivePlayerPlayback } from '../apps/player/player'
 import { receiveRadioAnswer } from '../apps/radio/api'
 import { receiveRadioPlayback } from '../apps/radio/radio'
@@ -885,6 +886,15 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
         // Cloud Music's app draws itself here, so it takes its sound into the same graph from here rather
         // than from a page of its own (`apps/netease/spatial.ts`).
         receiveCab({
+          speakers: message.speakers,
+          head: message.head,
+          outside: message.outside,
+          distance: message.distance,
+          equalizer: message.equalizer,
+        })
+        // The same cab, for the cabin page's own players that stand in Apple Music's place (KuGou, through
+        // `apps/cabSound.ts`): their sound from the truck's speakers too, not plain stereo.
+        receiveCabSound({
           speakers: message.speakers,
           head: message.head,
           outside: message.outside,

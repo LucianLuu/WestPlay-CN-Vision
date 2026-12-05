@@ -364,8 +364,8 @@ function keptSpatial(): boolean {
  * element's own path left as it was (the graph exists only once it has been asked for).
  */
 export function setSpatial(on: boolean): void {
-  // Off, nothing is built: the element's own path stays exactly as it was. On, a graph the browser refuses
-  // to let us read (CORS, no Web Audio) leaves the switch off rather than lit and silent.
+  // The element goes into the cab's graph the first time this is asked for: from then on its sound can only
+  // come out through it, so a graph the browser refuses to make leaves the switch off rather than lit and silent.
   const built = spatial.set(on)
   const held = on && built
   useKuGou.setState({ spatialOn: held })
