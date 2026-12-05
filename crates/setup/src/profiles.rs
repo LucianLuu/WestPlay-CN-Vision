@@ -280,7 +280,30 @@ pub fn mod_from_files(kind: Kind, package: &str, name: &str, files: &Path) -> Mo
     read_mod(kind, found, files.to_path_buf())
 }
 
+/// What a mod's files said: its manifest's categories and author, what it brings to the map, and why it couldn't
+/// be read. Kept between reads, keyed by the file and its size and time, as the map's profiles are read again
+/// whenever one rewrites its `profile.sii` (once a session, as the game starts) while the mods have not changed.
+type ModRead = (Vec<String>, Option<String>, MapContent, Option<String>);
+static MOD_READS: std::sync::Mutex<Option<std::collections::HashMap<(PathBuf, u64, u128), ModRead>>> =
+    std::sync::Mutex::new(None);
+
 fn read_mod(kind: Kind, mut found: Mod, files: PathBuf) -> Mod {
+    let stamp = std::fs::metadata(&files).ok().map(|meta| {
+        let time =
+            meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        (files.clone(), meta.len(), time)
+    });
+    let cached = stamp.as_ref().and_then(|stamp| {
+        MOD_READS.lock().ok().and_then(|reads| reads.as_ref()?.get(stamp).cloned())
+    });
+    if let Some((categories, author, map, problem)) = cached {
+        found.categories = categories;
+        found.author = author;
+        found.map = map;
+        found.problem = problem;
+        found.files = Some(files);
+        return found;
+    }
     match ModFiles::open(&files) {
         Ok(opened) => {
             found.categories = opened.categories();
@@ -288,6 +311,14 @@ fn read_mod(kind: Kind, mut found: Mod, files: PathBuf) -> Mod {
             found.map = opened.map_content(kind);
         }
         Err(problem) => found.problem = Some(problem),
+    }
+    if let Some(stamp) = stamp {
+        if let Ok(mut reads) = MOD_READS.lock() {
+            reads.get_or_insert_with(Default::default).insert(
+                stamp,
+                (found.categories.clone(), found.author.clone(), found.map.clone(), found.problem.clone()),
+            );
+        }
     }
     found.files = Some(files);
     found
@@ -427,6 +458,16 @@ impl ModFiles {
     }
 
     fn map_content(&self, kind: Kind) -> MapContent {
+        // A mod whose manifest says what it is and that it isn't a map brings nothing the map is drawn from: its
+        // archive is left closed instead of listed for `map`, `def` and `def/world` (owner 2026-12-06: a profile's
+        // forty-odd mods were each opened, twice a session, to find the two that are the map's). A mod that says
+        // nothing is still looked into, as is one of ProMods' hidden archives.
+        let categories = self.categories();
+        let not_a_map =
+            !categories.is_empty() && !categories.iter().any(|category| category.eq_ignore_ascii_case("map"));
+        if not_a_map {
+            return MapContent::default();
+        }
         let (mut maps, _) = self.list("map");
         // An archive may list the base map's sectors without listing `map` itself (TruckersMP's HQ pack).
         if maps.is_empty() {
@@ -445,11 +486,9 @@ impl ModFiles {
             defines(&self.list("def").1, &MAP_DEFINITIONS) || defines(&self.list("def/world").1, &WORLD_DEFINITIONS);
         // An archive listing no folder at its root hides them (a folder or a zip always shows its own): it may
         // hold the map's models (ProMods' do), unless its manifest says what it is and that isn't a map (a
-        // truck: the Actros L Addon, whose root doesn't list).
-        let categories = self.categories();
-        let not_a_map =
-            !categories.is_empty() && !categories.iter().any(|category| category.eq_ignore_ascii_case("map"));
-        let hidden = matches!(self, Self::Archive(_)) && self.list("").0.is_empty() && !not_a_map;
+        // truck: the Actros L Addon, whose root doesn't list). A mod of no categories is still taken so: WE's map,
+        // whose manifest calls it `graphics`, is one such archive.
+        let hidden = matches!(self, Self::Archive(_)) && self.list("").0.is_empty() && categories.is_empty();
         MapContent { sectors, definitions, hidden }
     }
 }
