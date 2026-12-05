@@ -8,11 +8,14 @@ import './timetable.css'
 /**
  * The passenger timetable: where the coach is on a passenger job, how far the leg has left, when it's due and
  * whether the drive is on time, late or early. The SDK's `bus_job` has only the legs' count and the one being
- * driven, so the stops and the leg's due time come from the player's save (state/store.ts `schedule`, read by
- * the host from `player_bus_job_stage`): `departure_time` plus `planned_stage_time`, which is the moment the
- * game's own route advisor counts down to. The distance left is the leg's `planned_distance` less what the save
- * counts driven, and the time it needs that distance at the leg's planned pace. With no passenger job it says
- * there is no timetable (owner 2026-12-04).
+ * driven, so the itinerary itself (its stops, each leg's planned time) comes from the player's save
+ * (state/store.ts `schedule`, read by the host from `player_bus_job_stage`). Everything that changes as the
+ * coach drives is live, though: the leg is the SDK's current one, and the distance left is the SDK's
+ * `navigation.distance` — on a passenger job the game routes to the next stop, so that is the leg's left over,
+ * counting down as the coach moves. The save's `planned_distance` less its count of driven metres is the
+ * fallback (a route that reads past the leg's own). The time left is that distance at the leg's planned pace,
+ * and the save's due time is what the drive is measured against, so being on time shows the whole way. With no
+ * passenger job it says there is no timetable (owner 2026-12-04; live figures owner 2026-12-06).
  */
 export function TimetableApp() {
   const text = useText()
@@ -21,6 +24,8 @@ export function TimetableApp() {
   const job = useLive((state) => state.job)
   const coach = useLive((state) => state.coach)
   const schedule = useLive((state) => state.schedule)
+  const route = useLive((state) => state.route)
+  const routeNext = useLive((state) => state.routeNext)
   const shift = useLive((state) => state.clockShift)
   const mph = useLive((state) => state.mph)
 
@@ -34,9 +39,29 @@ export function TimetableApp() {
     )
   }
 
-  const leg = schedule ? (schedule.stages[schedule.stage] ?? schedule.stages[schedule.stages.length - 1]) : undefined
-  // The leg's own numbers when the save has them; the route's, otherwise.
-  const leftKm = leg ? Math.max(0, leg.distance - leg.travelled / 1000) : telemetry.navigationDistance / 1000
+  // The leg the coach is on, by the SDK's index (it moves on the moment the coach pulls in); the save's own when
+  // its list doesn't reach that far.
+  const leg = schedule
+    ? (schedule.stages[coach.currentStage] ??
+      schedule.stages[schedule.stage] ??
+      schedule.stages[schedule.stages.length - 1])
+    : undefined
+  // The leg's own numbers when the game's routing agrees with it; the route's, otherwise. The route's node
+  // distances count from the node the coach is on to the next stop it routes to, read live each sample, so the
+  // leg's left over counts down as the coach drives; the SDK's `navigation.distance` (to the same next target)
+  // is the fallback, and the save's own count the last.
+  const stopAt = route?.coachStops?.find((index) => index >= routeNext) ?? route?.activeEnd ?? null
+  const here = route?.distances[routeNext]
+  const there = stopAt !== null ? route?.distances[stopAt] : undefined
+  const routeKm = here !== undefined && there !== undefined ? Math.max(0, here - there) / 1000 : null
+  const navKm = telemetry.navigationDistance > 0 ? telemetry.navigationDistance / 1000 : null
+  const liveKm =
+    routeKm !== null && leg && routeKm <= leg.distance + 0.5
+      ? routeKm
+      : navKm !== null && leg && navKm <= leg.distance + 0.5
+        ? navKm
+        : null
+  const leftKm = leg ? (liveKm ?? Math.max(0, leg.distance - leg.travelled / 1000)) : telemetry.navigationDistance / 1000
   const pace = leg && leg.distance > 0 ? Math.min(1, leftKm / leg.distance) : 1
   const left = leg ? leg.stageTime * pace : telemetry.navigationTime / 60
   // On time or not by the game's own clock (the leg's due time is in it); shown by the cab's clock, which a
