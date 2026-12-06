@@ -2,6 +2,14 @@ import type { Strings } from '.'
 
 const ENGLISH_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth']
 
+/** A delay or a gain: minutes below the hour, hours and minutes from 60 up. */
+const span = (minutes: number) => {
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} h ${rest} min` : `${hours} h`
+}
+
 export const strings: Strings = {
   locale: 'en-US',
   decimal: '.',
@@ -542,8 +550,8 @@ export const strings: Strings = {
     arriveBy: 'Due',
     eta: 'Arrives',
     onTime: 'On time',
-    late: (minutes) => `${minutes} min late`,
-    early: (minutes) => `${minutes} min early`,
+    late: (minutes) => `${span(minutes)} late`,
+    early: (minutes) => `${span(minutes)} early`,
     finished: 'All calls made',
     noDeadline: 'No due time for this leg',
   },

@@ -17,6 +17,18 @@ $env:PATH = 'D:\WestPlay-dev\toolchain\rust\cargo\bin;' + $env:PATH
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content 'D:\WestPlay-dev\keys\westplay-cn.key' -Raw
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
 
+Set-Location $root
+# 插件（westplay.dll）要跟着出：这一步以前没有，`target/release/westplay.dll` 一直是上一次谁手动编的产物，
+# 改了 crates/plugin 也进不了包——2026-12-06 玩家那次「游戏里不显示车机」就是它：装的是 12-01 的旧插件、
+# 配 3.0.5 的 host 与页面。编好再拷进 app/dist-plugin（bundle 从这里取，不是 target/release）。
+$ErrorActionPreference = 'Continue'
+cargo build -p westplay-plugin --release 2>&1 | Select-Object -Last 4
+$plugin = Join-Path $root 'target\release\westplay.dll'
+$ErrorActionPreference = 'Stop'
+if (-not (Test-Path $plugin)) { throw 'plugin build skipped: target/release has no westplay.dll' }
+Copy-Item $plugin (Join-Path $root 'app\dist-plugin\westplay.dll') -Force
+"plugin: $((Get-Item $plugin).Length) B, $((Get-Item $plugin).LastWriteTime)"
+
 Set-Location (Join-Path $root 'ui')
 # vite writes warnings to stderr; with `Stop` those came back as terminating errors and killed the
 # script before its patch step ran, so 3.0.5's first build shipped the unpatched panel (old main window).

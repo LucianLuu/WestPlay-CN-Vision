@@ -4,6 +4,10 @@ import type { Strings } from '.'
 const hoursAndMinutes = (hours: number, minutes: number) =>
   minutes ? `${hours} 小時 ${minutes} 分鐘` : `${hours} 小時`
 
+/** A delay or a gain: minutes below the hour, hours and minutes from 60 up. */
+const span = (minutes: number) =>
+  minutes < 60 ? `${minutes} 分鐘` : hoursAndMinutes(Math.floor(minutes / 60), minutes % 60)
+
 export const strings: Strings = {
   locale: 'zh-Hant-TW',
   decimal: '.',
@@ -543,8 +547,8 @@ export const strings: Strings = {
     arriveBy: '規定到達',
     eta: '預計到達',
     onTime: '準點',
-    late: (minutes) => `誤點 ${minutes} 分鐘`,
-    early: (minutes) => `早到 ${minutes} 分鐘`,
+    late: (minutes) => `誤點 ${span(minutes)}`,
+    early: (minutes) => `早到 ${span(minutes)}`,
     finished: '本趟已全部到站',
     noDeadline: '本段沒有規定到達時間',
   },

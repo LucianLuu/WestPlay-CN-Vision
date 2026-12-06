@@ -11,6 +11,7 @@ use crate::maps::PlayedMap;
 
 use westplay_mapdata::junctions::{self, CoachAnchor, Junctions, Maneuver};
 use westplay_mapdata::lanes::Lane;
+use westplay_mapdata::routing::{self as road, Graph as RoadGraph, Plan as RoadPlan};
 use westplay_setup::map;
 pub use westplay_shared::game_route::RouteNode;
 use westplay_shared::game_route::{Layout, RouteReader, Update, locate_in_image};
@@ -48,6 +49,10 @@ pub enum RouteUpdate {
         waypoints: Vec<u64>,
         /// Map node indices of the remaining intermediate coach stops, in route order.
         coach_stops: Vec<usize>,
+        /// The next stop's share of the driving time to the route's end, on the played map's own roads (its
+        /// ways' usual speeds, as the game's own timetable counts them): `None` when the map has no road graph,
+        /// or the next stop or the route's end isn't on it.
+        leg_ratio: Option<f32>,
     },
     /// The ways through the route's junctions and its turns there (by the node index each starts at), and
     /// how far to the right of its way the route runs at its nodes on roads (on the carriageway it drives
@@ -95,18 +100,19 @@ pub struct RouteWatch {
 impl RouteWatch {
     /// Follows the route of the game the plugin is in (`bridge`), its junctions read with the map mods of the
     /// profile `played`.
-    pub fn start(bridge: Arc<BridgeMapping>, played: PlayedMap) -> Self {
+    pub fn start(bridge: Arc<BridgeMapping>, played: PlayedMap, maps_dir: PathBuf) -> Self {
         let (sender, updates) = mpsc::channel();
         let (jobs, pending) = mpsc::channel();
         let offered_jobs = jobs.clone();
         let paths_sender = sender.clone();
         let (ending, ended) = crate::worker::ending();
+        let junctions_played = played.clone();
         let _ = std::thread::Builder::new()
             .name("westplay-junctions".into())
-            .spawn(move || resolve_junctions(pending, paths_sender, played));
+            .spawn(move || resolve_junctions(pending, paths_sender, junctions_played));
         if let Err(error) = std::thread::Builder::new()
             .name("westplay-route".into())
-            .spawn(move || follow_route(&bridge.bridge().plugin, &sender, &jobs, ended))
+            .spawn(move || follow_route(&bridge.bridge().plugin, &sender, &jobs, ended, played, maps_dir))
         {
             log!("route: couldn't start the route watcher: {error}");
         }
@@ -123,21 +129,29 @@ impl RouteWatch {
     }
 }
 
-fn follow_route(plugin: &PluginBlock, sender: &Sender<RouteUpdate>, jobs: &Sender<Job>, ended: crate::worker::Ended) {
+fn follow_route(
+    plugin: &PluginBlock,
+    sender: &Sender<RouteUpdate>,
+    jobs: &Sender<Job>,
+    ended: crate::worker::Ended,
+    played: PlayedMap,
+    maps_dir: PathBuf,
+) {
     let mut source: Option<RouteSource> = None;
     let mut displayed = DisplayedRoute::default();
     while !ended.now() {
         let pid = plugin.pid.load(Ordering::Acquire);
         let running = (pid != 0 && crate::is_running(pid)).then_some(pid);
         if source.as_ref().map(|source| source.pid) != running {
-            if !displayed.send(Update::None, None, sender, jobs) {
+            if !displayed.send(Update::None, None, sender, jobs, &played, &maps_dir, None) {
                 return;
             }
             source = running.map(RouteSource::new);
         }
         if let Some(source) = &mut source {
             for update in source.poll(plugin) {
-                if !displayed.send(update, source.install.as_deref(), sender, jobs) {
+                let at = plugin.telemetry.read().map(|t| [t.x as f32, t.z as f32]);
+                if !displayed.send(update, source.install.as_deref(), sender, jobs, &played, &maps_dir, at) {
                     return;
                 }
             }
@@ -227,6 +241,9 @@ struct DisplayedRoute {
     distances: Vec<f32>,
     next: usize,
     distances_said: Option<Instant>,
+    /// The played map's road graph, by map name, read once and kept across routes: what the leg's share of the
+    /// whole route's driving time is worked out on.
+    road_graph: Option<(String, Arc<RoadGraph>)>,
 }
 
 impl DisplayedRoute {
@@ -236,6 +253,9 @@ impl DisplayedRoute {
         install: Option<&Path>,
         sender: &Sender<RouteUpdate>,
         jobs: &Sender<Job>,
+        played: &PlayedMap,
+        maps_dir: &Path,
+        at: Option<[f32; 2]>,
     ) -> bool {
         match update {
             Update::Route { nodes, waypoints, coach_stops, coach_destination, .. } => {
@@ -255,9 +275,20 @@ impl DisplayedRoute {
                 if coach_destination && let Some(terminal) = nodes.len().checked_sub(1) {
                     stops.push(terminal);
                 }
+                // The leg's share of the route's driving time, on the played map's own roads: the game counts its
+                // timetable from the same speeds, so the arrival read off it is the game's, not an estimate.
+                let leg_ratio = leg_ratio_of(
+                    &nodes,
+                    coach_stops.first().copied(),
+                    coach_destination,
+                    at,
+                    played,
+                    maps_dir,
+                    &mut self.road_graph,
+                );
                 let job = Job::Route(id, nodes.clone(), stops, install.map(Path::to_owned));
                 // Send the route before its junctions can be resolved.
-                if sender.send(RouteUpdate::Route { id, nodes, waypoints, coach_stops }).is_err() {
+                if sender.send(RouteUpdate::Route { id, nodes, waypoints, coach_stops, leg_ratio }).is_err() {
                     return false;
                 }
                 let _ = jobs.send(job);
@@ -283,6 +314,78 @@ impl DisplayedRoute {
             self.distances_said = Some(Instant::now());
         }
     }
+}
+
+/// The next stop's share of the driving time from the truck to the route's end, on the played map's roads (each
+/// way at its usual speed, as the game's own routing has them): what a timetable multiplies the game's own time
+/// to its end by, to get the game's own time to its next stop. `None` where the map has no road graph, or the
+/// stops aren't on it.
+fn leg_ratio_of(
+    nodes: &[RouteNode],
+    next: Option<usize>,
+    coach_destination: bool,
+    at: Option<[f32; 2]>,
+    played: &PlayedMap,
+    maps_dir: &Path,
+    cache: &mut Option<(String, Arc<RoadGraph>)>,
+) -> Option<f32> {
+    let stop = nodes.get(next?)?;
+    let end = nodes.last()?;
+    let played_name = played.lock().ok().and_then(|played| played.as_ref().map(|(_, profile)| profile.map.clone()));
+    if let Some(name) = played_name {
+        if cache.as_ref().map(|(known, _)| known == &name) != Some(true) {
+            let graph = road_graph_of(&maps_dir.join(&name))?;
+            *cache = Some((name, graph));
+        }
+    } else if cache.is_none() {
+        // The profile played isn't worked out (the game hasn't said which, a Convoys session's save still to land):
+        // the map is the one whose own nodes the route's are on. Reading each map's graph takes a moment, once.
+        let mut found = None;
+        for entry in std::fs::read_dir(maps_dir).ok()?.flatten() {
+            let folder = entry.path();
+            if !folder.is_dir() {
+                continue;
+            }
+            let Some(graph) = road_graph_of(&folder) else { continue };
+            if graph.node(stop.uid).is_some() && graph.node(end.uid).is_some() {
+                let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                found = Some((name, graph));
+                break;
+            }
+        }
+        *cache = found;
+    }
+    let graph = &cache.as_ref()?.1;
+    // Where the coach is: the live position's node (the route's own first node is where the route starts, behind a
+    // coach already under way, which put the leg at 91% of the whole run and the arrival hours late).
+    let from = match at {
+        Some([x, z]) => graph.nearest(x, z)?,
+        None => graph.nearest(nodes.first()?.position[0], nodes.first()?.position[1])?,
+    };
+    let to = graph.node(stop.uid)?;
+    let arrival = coach_destination.then(|| graph.node(end.uid)).flatten()?;
+    let none = std::collections::HashMap::new();
+    let ahead = graph.route(from, to, RoadPlan::Fastest, &none)?;
+    let whole = graph.route(from, arrival, RoadPlan::Fastest, &none)?;
+    let ratio = (whole.seconds > 1.0).then_some(ahead.seconds / whole.seconds);
+    crate::log!(
+        "timetable: leg {:.1} s of {:.1} s ({:.3}) from node {from} to {to}",
+        ahead.seconds,
+        whole.seconds,
+        ratio.unwrap_or_default()
+    );
+    ratio
+}
+
+/// The road graph beside the map in `folder` (its `map.json`'s tiles), at the map's scale between towns.
+fn road_graph_of(folder: &Path) -> Option<Arc<RoadGraph>> {
+    let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("map.json")).ok()?).ok()?;
+    let path = folder.join(manifest.get("tiles")?.as_str()?).join(road::FILE);
+    let scale = manifest.get("scale").and_then(serde_json::Value::as_f64).map_or(road::DEFAULT_SCALE, |s| s as f32);
+    let file = std::fs::File::open(&path).ok()?;
+    let graph = RoadGraph::read(&mut std::io::BufReader::new(file)).ok()?.with_scale(scale);
+    crate::log!("timetable: road graph read for {}: {} nodes", folder.display(), graph.nodes.len());
+    Some(Arc::new(graph))
 }
 
 /// The line saying a route the game planned was read: its nodes and waypoints, where the waypoints are along it, and

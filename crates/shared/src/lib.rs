@@ -945,6 +945,11 @@ pub struct TruckInfo {
 pub struct CoachJob {
     pub stage_count: u32,
     pub current_stage: u32,
+    /// When the game plans the stage being driven to arrive, in its own minutes
+    /// (`destination_stop.arrival_time.planned` at the stage's index; 0 when it says nothing). The save's own
+    /// `departure_time` is still empty the moment the coach has taken its passengers on and not pulled out yet, so
+    /// this is what a leg's due time falls back to then.
+    pub stage_arrival: u32,
 }
 
 impl CoachJob {
@@ -978,6 +983,10 @@ pub struct JobInfo {
     pub delivery_time: u32,
     /// The job's planned distance, simulated km.
     pub planned_distance_km: u32,
+    /// The time left to the job's next stop as the game itself counts it (the SDK's `job.remaining.time`,
+    /// minutes): what its own timetable is drawn from, so being on time is read from it, not estimated. 0 or
+    /// absent (an older SDK) when the game says nothing.
+    pub remaining_time: u32,
     /// The expected income, without penalties, in the game's currency.
     pub income: u64,
 }

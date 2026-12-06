@@ -561,7 +561,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     let mut coach_sets: Option<(Vec<speakers::Speaker>, Vec<speakers::Speaker>)> = None;
     let mut player_messages: Vec<String> = Vec::new();
     // The game's GPS route, and the truck's progress along it, kept to send again when the page reloads.
-    let route_watch = RouteWatch::start(bridge.clone(), map_watch.played.clone());
+    let route_watch = RouteWatch::start(bridge.clone(), map_watch.played.clone(), maps_dir.clone());
     // The host's number for the route shown (`route::RouteUpdate::Route`).
     let mut route_number: Option<u32> = None;
     let (mut route_message, mut route_paths_message, mut route_next_message): (
@@ -4099,19 +4099,21 @@ fn route_message_for(update: &RouteUpdate) -> String {
         shifts.iter().map(|&(node, shift)| (node, (shift * 100.0).round() / 100.0)).collect()
     };
     match update {
-        RouteUpdate::Route { id, nodes, coach_stops, .. } => {
+        RouteUpdate::Route { id, nodes, coach_stops, leg_ratio, .. } => {
             let nodes: Vec<[f32; 6]> = nodes
                 .iter()
                 .map(|n| [n.position[0], n.position[1], n.forward[0], n.forward[1], n.distance_left, n.height])
                 .collect();
             // A Coaches job marks its waypoints along the route (PR #6): the page highlights up to the
-            // next one and draws the rest dimmer.
+            // next one and draws the rest dimmer. `legRatio`: the next stop's share of the route's driving
+            // time on the played map's roads, for the timetable's arrival (the game's own count, not an estimate).
             serde_json::json!({
                 "type": "route",
                 "id": id,
                 "nodes": nodes,
                 "activeEnd": coach_stops.first(),
                 "coachStops": coach_stops,
+                "legRatio": leg_ratio,
             })
             .to_string()
         }
@@ -4656,8 +4658,10 @@ mod tests {
                 waypoints: vec![],
                 // PR #6's own field: the Coaches waypoints, none here.
                 coach_stops: vec![],
+                // The leg's share of the route's time, unknown without a road graph.
+                leg_ratio: None,
             }),
-            r#"{"activeEnd":null,"coachStops":[],"id":5,"nodes":[[1.0,2.0,0.0,-1.0,1500.0,3.0]],"type":"route"}"#
+            r#"{"activeEnd":null,"coachStops":[],"id":5,"legRatio":null,"nodes":[[1.0,2.0,0.0,-1.0,1500.0,3.0]],"type":"route"}"#
         );
         assert_eq!(super::route_message_for(&RouteUpdate::Next(3)), r#"{"next":3,"type":"routeNext"}"#);
         assert_eq!(

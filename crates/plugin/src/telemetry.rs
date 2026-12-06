@@ -422,6 +422,9 @@ unsafe fn on_job(configuration: &ConfigurationEvent) {
                 b"destination.city" => job.destination_city = text(),
                 b"destination.company" => job.destination_company = text(),
                 b"delivery.time" => job.delivery_time = value.u32(),
+                // The game's own time left to the next stop (its timetable is drawn from it): the SDK names it
+                // `remaining.time`; a channel that prefixes its own name uses `job.remaining.time`.
+                b"remaining.time" | b"job.remaining.time" => job.remaining_time = value.u32(),
                 b"planned_distance.km" => job.planned_distance_km = value.u32(),
                 b"income" => job.income = value.u64(),
                 _ => {}
@@ -449,21 +452,47 @@ unsafe fn on_job(configuration: &ConfigurationEvent) {
 unsafe fn on_coach_job(configuration: &ConfigurationEvent) {
     let mut stage_count = None;
     let mut current_stage = None;
+    // Each stop's planned arrival, by the stage it ends: `destination_stop.arrival_time.planned[i]`. Taken for the
+    // stage being driven, so the timetable has a due time the moment the coach boards, before the save writes the
+    // leg's own departure (owner, 2026-12-06: "每次到达一个站点接完乘客就会读不出规定时间").
+    let mut arrivals: Vec<(u32, u32)> = Vec::new();
     // SAFETY: the configuration and its attribute names are valid during this SDK callback.
     unsafe {
+        // Dump the whole attribute list (name, per-stop index, value): the game publishes each stop's planned
+        // arrival, so a coach leg's due time can come from the SDK instead of the save. Indexed attributes are
+        // the stops (`destination_stop.arrival_time.planned` at the stage's index), which the old loop skipped.
         for attribute in configuration.attributes() {
-            if attribute.index != SCS_U32_NIL || attribute.value.value_type != SCS_VALUE_TYPE_U32 {
-                continue;
-            }
-            match CStr::from_ptr(attribute.name).to_bytes() {
-                b"bus.stages.count" => stage_count = Some(attribute.value.u32()),
-                b"bus.stages.current" => current_stage = Some(attribute.value.u32()),
-                _ => {}
+            let name = CStr::from_ptr(attribute.name).to_string_lossy();
+            if attribute.value.value_type == SCS_VALUE_TYPE_U32 {
+                log!(
+                    "bus_job attribute: {}[{}] = {}",
+                    name,
+                    attribute.index,
+                    attribute.value.u32()
+                );
+                if attribute.index == SCS_U32_NIL {
+                    match name.as_bytes() {
+                        b"bus.stages.count" => stage_count = Some(attribute.value.u32()),
+                        b"bus.stages.current" => current_stage = Some(attribute.value.u32()),
+                        _ => {}
+                    }
+                } else if name.as_bytes() == b"destination_stop.arrival_time.planned" {
+                    arrivals.push((attribute.index, attribute.value.u32()));
+                }
+            } else if let Some(text) = attribute.value.string() {
+                log!("bus_job attribute: {}[{}] = {:?}", name, attribute.index, text);
             }
         }
     }
     let coach_job = match (stage_count, current_stage) {
-        (Some(stage_count), Some(current_stage)) => CoachJob { stage_count, current_stage },
+        (Some(stage_count), Some(current_stage)) => CoachJob {
+            stage_count,
+            current_stage,
+            stage_arrival: arrivals
+                .iter()
+                .find(|(index, _)| *index == current_stage)
+                .map_or(0, |(_, arrival)| *arrival),
+        },
         _ => CoachJob::default(),
     };
     if let Some(bridge) = bridge::get() {

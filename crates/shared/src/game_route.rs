@@ -589,7 +589,7 @@ mod tests {
             &[3, 0],
         );
         let mut reader = RouteReader::default();
-        let first = CoachJob { current_stage: 0, stage_count: 2 };
+        let first = CoachJob { current_stage: 0, stage_count: 2, ..Default::default() };
         let last = CoachJob { current_stage: 1, ..first };
         let check = |updates: &[Update], stops: &[usize], terminal: bool| {
             assert!(matches!(updates.first(), Some(Update::Route { coach_stops, coach_destination, .. })
@@ -626,7 +626,7 @@ mod tests {
         let routes: [(&FakeMemory, &[usize]); 4] =
             [(&first, &[2, 4, 6]), (&second, &[2, 4]), (&third, &[2]), (&terminal, &[])];
         for (stage, (memory, expected)) in routes.into_iter().enumerate() {
-            let coach = CoachJob { current_stage: stage as u32, stage_count: routes.len() as u32 };
+            let coach = CoachJob { current_stage: stage as u32, stage_count: routes.len() as u32, ..Default::default() };
             let updates = reader.poll(memory, GLOBAL, &COACH_LAYOUT, coach);
             assert!(
                 matches!(updates.first(), Some(Update::Route { coach_stops, .. }) if coach_stops == expected),

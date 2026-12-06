@@ -546,6 +546,9 @@ export interface LiveState {
     activeEnd?: number | null
     /** Map node indices of the remaining intermediate coach stops. */
     coachStops?: readonly number[]
+    /** The next stop's share of the route's driving time on the played map's roads: what the game's own time to
+     * the route's end is scaled by, to get its own time to the next stop (null: no road graph). */
+    legRatio?: number | null
     /** Parking positions and their traversed spans for this route ID, keyed by arrival node index. */
     coachAnchors?: ReadonlyMap<number, CoachAnchor>
     distances: number[]
@@ -779,6 +782,7 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
                   nodes: message.nodes.map(([x, z, fx, fz]) => ({ position: [x, z], forward: [fx, fz] })),
                   activeEnd: message.activeEnd,
                   coachStops: message.coachStops,
+                  legRatio: message.legRatio,
                   distances: message.nodes.map((node) => node[4]),
                   heights: message.nodes.map((node) => node[5]),
                   paths: new Map(),

@@ -166,9 +166,11 @@
   }
 
   // 谁在 `<id>-status/` 底下留了 status.json，这张卡就由我们画（内容照它那份）。
+  // 与 `mapCard` 自带的 card.json 同时存在时，以 status.json 为准：card.json 是插件上一次动手时
+  // 写下的快照，插件不在前台跑就没人更新它（2026-12-06 实测：status.json 已 ready，卡片还停在
+  // 两小时前的「等待识别」）；status.json 才是插件每次识别都重写的那份。
   const probe = async () => {
     for (const entry of found) {
-      if (entry.card) continue
       const feed = await call('plugin_feed', { id: entry.id }).catch(() => null)
       if (feed) {
         entry.feed = true
@@ -176,6 +178,7 @@
         continue
       }
       // 没有 host（直接开 html 看卡片）时才走 HTTP；宿主的 maps 服务只看路径，查询串用来破缓存。
+      if (entry.card) continue
       try {
         const response = await fetch(FEED(entry.id, 'status.json'), { cache: 'no-store' })
         if (!response.ok) continue

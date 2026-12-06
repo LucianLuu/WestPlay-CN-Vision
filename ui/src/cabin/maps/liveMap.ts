@@ -5,6 +5,7 @@ import { displayClock, mapFrameDue } from './frameCap'
 import { seaTilesProtocol } from './seaTiles'
 import { create as createStore } from 'zustand'
 import type { Telemetry } from '../../shared/host'
+import { pluginControl, pluginFrame, providePluginMap, type MapContext } from '../plugins/mapBridge'
 import type { Appearance } from '../state/appearance'
 import { type LiveState, useCabin, useLive } from '../state/store'
 import { textScale } from '../state/textSize'
@@ -825,8 +826,35 @@ function place() {
       updateCamera(current, now, dt)
       showLabels(current)
       keepView(current, now)
+      writePluginFrames(current, host, now)
     })
   }
+}
+
+/** One frame's map, as a plugin sees it (`api.map.onFrame`, `api.map.current`): the lane map places its lanes
+ * off it, so every screen showing the map writes one, every frame. */
+let pluginContext: MapContext | null = null
+providePluginMap(
+  () => pluginContext,
+  () => {
+    if (live) syncAppearance(live)
+  },
+)
+
+function writePluginFrames(target: LiveMap, host: { element: HTMLElement }, now: number) {
+  const truck = truckAt(samples, now - FOLLOW_DELAY_MS)
+  pluginContext = {
+    map: target.map,
+    element: host.element,
+    puck: target.puck,
+    data: target.data,
+    routeShown: target.routeShown,
+    progress: target.progress,
+    northUp: target.northUp,
+    flat: target.flat,
+    mode: target.mode,
+  }
+  pluginFrame(pluginContext, truck ?? null, now)
 }
 
 /** How near a tap (px) picks a route offered: a finger's width either side of its line. */
@@ -1366,18 +1394,28 @@ function updateCamera(target: LiveMap, now: number, dt: number) {
 
   // Close in town and further out on the motorway, so the road ahead keeps the same time — or one view for every
   // speed, where the player turned that off (Settings › Maps): either way, the player's own zoom on top of it.
+  // What a plugin asked of the camera this frame (`api.map.onFrame`): the lane map draws its own view, and holds
+  // the camera still between its own redraws (`rest`).
+  const control = pluginControl()
+  const asked = control.camera
+  if (control.rest) return
   const zoom = Math.min(
     MAX_ZOOM,
-    Math.max(MIN_ZOOM, followZoom(truck.speed, target.zoomOffset, useCabin.getState().zoomWithSpeed)),
+    Math.max(MIN_ZOOM, followZoom(truck.speed, target.zoomOffset, useCabin.getState().zoomWithSpeed) + (asked?.zoomOffset ?? 0)),
   )
   const height = map.getContainer().clientHeight
   // Behind the truck: facing its way, tilted, the truck low on the screen. North up: from above, the truck in
   // the middle.
-  const pitch = followPitch(target.northUp, target.flat)
+  const pitch = asked?.pitch ?? followPitch(target.northUp, target.flat)
   const wanted = target.northUp
     ? { bearing: 0, pitch, top: 0 }
     : { bearing, pitch, top: height * (PUCK_FROM_TOP - 0.5) * 2 }
-  const padding = { top: wanted.top, bottom: 0, left: 0, right: 0 }
+  const padding = {
+    top: asked?.padding?.top ?? wanted.top,
+    bottom: asked?.padding?.bottom ?? 0,
+    left: asked?.padding?.left ?? 0,
+    right: asked?.padding?.right ?? 0,
+  }
 
   if (target.mode === 'return' && target.glide) {
     // Towards where the following camera is now (the truck moves on while it glides).

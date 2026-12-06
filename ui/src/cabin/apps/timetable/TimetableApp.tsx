@@ -1,8 +1,15 @@
+import { useRef } from 'react'
 import { formatGameTime, formatTripDistance, formatTripTime } from '../../../shared/format'
 import { formatDeadline } from '../../dashboard/destination'
 import { useLive } from '../../state/store'
 import { useText } from '../../state/text'
 import './timetable.css'
+
+// The pace the game's own arrival is driven at: measured in the cab 2026-12-06 by pausing and reading both sides at
+// the same game minute (276415, 19 km left) — the task page said +2 h 37 min (27 minutes' driving), the navigation
+// time said 19, so the game takes the road at 0.7 of the navigation's speed (42.2 against 60 km/h). Standing at the
+// leg's origin the two agree without it, the game using the leg's planned time there (the branch below).
+const GAME_PACE = 0.7
 
 /**
  * The passenger timetable: where the coach is on a passenger job, how far the leg has left, when it's due and
@@ -27,6 +34,9 @@ export function TimetableApp() {
   const route = useLive((state) => state.route)
   const routeNext = useLive((state) => state.routeNext)
   const mph = useLive((state) => state.mph)
+  // The leg's start: the navigation distance where the leg began, so the kilometres it has counted down since are
+  // the leg's own. A page opened mid-leg starts the count at nothing and the save's driven metres carry it.
+  const segStart = useRef<{ key: number; km: number } | null>(null)
 
   if (!coach || !telemetry) {
     return (
@@ -61,23 +71,79 @@ export function TimetableApp() {
         ? navKm
         : null
   const leftKm = leg ? (liveKm ?? Math.max(0, leg.distance - leg.travelled / 1000)) : telemetry.navigationDistance / 1000
-  // The time left, from the game's own routing: its time to the end of the run, taken for the part of it the leg
-  // is. The SDK's `bus_job` carries only the stage (no on-time state — the game keeps that to itself), so what
-  // its routing says at the speed being made is the nearest thing to the game's own timetable. A leg's planned
-  // time can't stand in for it: the 154 km to Bastia are 1040 minutes, most of them at sea. Standing still, the
-  // leg's road at its cruise is the fallback.
+  // The time left is the game's own formula, measured in the cab against the task page (owner, 2026-12-06): the
+  // `+1 h 23 min` there is the arrival the game simulates less the one planned, and it simulates that arrival as
+  // the clock now plus the leg's planned time counted over the part of the leg still ahead — all of it where the
+  // coach hasn't moved, so every minute spent standing adds a minute of delay, and the crossing (time passes, no
+  // distance) keeps it late; driving takes minutes back. The part ahead is the leg's kilometres less those the
+  // navigation distance has counted down since the leg began. The SDK's `job.remaining.time` comes first when the
+  // game sends one, and the save's own count last.
   const cruising = telemetry.speed > 10 ? telemetry.speed : 70
-  const left =
-    leg && routeKm !== null && navKm !== null && telemetry.navigationTime > 0
-      ? (telemetry.navigationTime / 60) * Math.min(1, routeKm / navKm)
-      : leg
-        ? (leftKm / cruising) * 60
-        : telemetry.navigationTime / 60
-  // On time or not by the game's own clock: its due time against the arrival the routing gives. Both are in the
-  // game's minutes (`gameTime`), never the cab's clock — that one carries a Convoy session's offset and the time
-  // zone's shift, and on a session it read "arrive 17:55" against a due of 23:05, hours apart (owner, 2026-12-06).
+  const gameLeft = job?.remainingTime ?? 0
+  const legShare = route?.legRatio
+  const legKey = coach.currentStage
+  const segKm = leg ? leg.distance : 0
   const now = telemetry.gameTime
-  const due = leg?.due ?? (job && job.deliveryTime > 0 ? job.deliveryTime : null)
+  // A ferry moves the coach and the clock in one go (Bastia: 06:36 to 20:38, 461 km of sea): the hours it took
+  // come out of the leg's planned time, since only the road ahead is left to drive.
+  const segClock = useRef<{ key: number; last: number; ferry: number } | null>(null)
+  if (segClock.current?.key !== legKey) segClock.current = { key: legKey, last: now, ferry: 0 }
+  const clockJump = now - segClock.current.last
+  if (clockJump > 30) segClock.current.ferry += clockJump
+  segClock.current.last = now
+  const ferryJump = segClock.current.ferry
+  if (leg && navKm !== null && segStart.current?.key !== legKey) {
+    segStart.current = { key: legKey, km: navKm + leg.travelled / 1000 }
+  }
+  const drivenKm = leg
+    ? Math.max(
+        leg.travelled / 1000,
+        navKm !== null && segStart.current?.key === legKey
+          ? Math.max(0, segStart.current.km - navKm)
+          : 0,
+      )
+    : 0
+  // The kilometres to the next stop the route's own nodes give, where they're the leg's (past a ferry the navigation
+  // distance has counted the sea as driven, which no share of the leg's kilometres can hold); otherwise the leg's
+  // own less what the navigation has counted down.
+  const routeLeftKm = routeKm !== null && routeKm >= 0 && routeKm <= segKm + 5 ? routeKm : null
+  const remainKm = routeLeftKm ?? Math.max(0, segKm - Math.min(drivenKm, segKm))
+  const leftShare = segKm > 1 ? Math.max(0, Math.min(1, remainKm / segKm)) : 1
+  // Under way (or past the crossing), the road ahead is all that's left: the game's own time to the end of the run,
+  // taken for the leg's share of its kilometres. Standing at the origin the leg's planned time stands, so every
+  // minute of waiting is a minute late, as the game has it.
+  const roadShare = navKm !== null && navKm > 1 && routeLeftKm !== null ? Math.min(1, routeLeftKm / navKm) : null
+  const underWay = routeLeftKm !== null && segKm > 1 && routeLeftKm < segKm * 0.995
+  const left =
+    gameLeft > 0
+      ? gameLeft
+      : underWay && roadShare !== null && telemetry.navigationTime > 0
+        ? (telemetry.navigationTime / 60) * roadShare / GAME_PACE
+        : leg && leg.stageTime > 0
+          ? Math.max(0, leg.stageTime - ferryJump) * leftShare
+          : legShare != null && legShare > 0 && telemetry.navigationTime > 0
+            ? (telemetry.navigationTime / 60) * Math.min(1, legShare)
+            : leg
+              ? (leftKm / cruising) * 60
+              : telemetry.navigationTime / 60
+  // The badge is the *forecast*: the arrival we work out against the due time, as the game's own task page words it
+  // (`+1 h 23 min` beside a stop, the arrival it simulates less the one planned), never the clock now (owner,
+  // 2026-12-06: "这个正晚点是预计正晚点，而不是当前时间是正点还是晚点"). Both sides are the game's minutes
+  // (`gameTime`), never the cab's clock. Measured against the game in the cab the same day: standing at the origin
+  // 168 minutes read `+2 h 48 min`, then driving a little took it to `+2 h 40 min` — the formula above, to the minute.
+  // The save's own `departure_time` is empty in the minutes after the coach takes its passengers on and before it
+  // pulls out, so the leg's due is the game's planned arrival for that stage (`bus_job`'s
+  // `destination_stop.arrival_time.planned`), which its own task page already shows.
+  //
+  // The planned arrival comes first, the save's own stage time second: the save works its due out of the
+  // *actual* departure (`departure_time.actual` + the stage's minutes), so every minute spent boarding turns into
+  // a minute the due moves and the lateness stays at ~0 (owner, 2026-12-06 18:20, stage 5/9 Bastia→Livorno: the
+  // game's task page said `+2 h 45 min` beside `23:00`, the cab said `01:40` — `01:40` was 22:40 actual departure
+  // + 26 h, while the game's `23:00` is `planned[4]` = 277860).
+  const due =
+    (coach.stageArrival && coach.stageArrival > 0 ? coach.stageArrival : null) ??
+    leg?.due ??
+    (job && job.deliveryTime > 0 ? job.deliveryTime : null)
   const etaGame = now + left
   const diff = due !== null ? Math.round(etaGame) - due : null
   const remaining = formatTripDistance(leftKm * 1000, text.decimal, mph)
@@ -101,6 +167,11 @@ export function TimetableApp() {
       data-tt-routekm={routeKm === null ? -1 : Math.round(routeKm)}
       data-tt-navtime={Math.round(telemetry.navigationTime)}
       data-tt-speed={Math.round(telemetry.speed)}
+      data-tt-legratio={legShare == null ? -1 : Number(legShare.toFixed(3))}
+      data-tt-share={Number(leftShare.toFixed(3))}
+      data-tt-ferry={Math.round(ferryJump)}
+      data-tt-driven={Math.round(drivenKm * 10) / 10}
+      data-tt-segkm={Math.round(segKm)}
     >
       <header className="tt-head">
         <p className="tt-kicker">{words.stage(coach.currentStage + 1, coach.stageCount)}</p>
@@ -130,9 +201,20 @@ export function TimetableApp() {
         </div>
       </div>
 
-      {/* The game's own words: it counts a stop on time until the due time is missed, never "early". */}
-      <p className={`tt-status ${diff === null ? 'unknown' : diff > 0 ? 'late' : 'good'}`}>
-        {diff === null ? words.noDeadline : diff > 0 ? words.late(diff) : words.onTime}
+      {/* The forecast's words: late when the arrival we work out misses the due time, early when it beats it, on
+          time otherwise; the game's own task page words early stops the same way (`-31 min` in green). */}
+      <p
+        className={`tt-status ${
+          diff === null ? 'unknown' : diff > 0 ? 'late' : diff < 0 ? 'early' : 'good'
+        }`}
+      >
+        {diff === null
+          ? words.noDeadline
+          : diff > 0
+            ? words.late(diff)
+            : diff < 0
+              ? words.early(-diff)
+              : words.onTime}
       </p>
 
       {/* The itinerary's legs: those behind in green, this one lit, the rest to come. */}

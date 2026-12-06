@@ -231,6 +231,27 @@ pub unsafe fn on_set_render_targets(count: u32, views: *const *mut c_void) {
     unsafe {
         let target = first_target(count, views);
         let candidate = target.as_ref().is_some_and(is_screen_target);
+        // Said once per shape the game draws a screen candidate into: which texture a truck's screen is drawn
+        // into tells where the map a bus shows over WestPlay is painted (owner's report, 2026-12-06).
+        if let Some(desc) = target.as_ref()
+            && desc.Width >= 512
+            && desc.Height >= 256
+            && desc.Width <= 4096
+            && desc.Height <= 4096
+            && desc.MipLevels == 1
+        {
+            static LAST_SHAPE: AtomicU64 = AtomicU64::new(u64::MAX);
+            let shape = ((desc.Width as u64) << 32) | ((desc.Height as u64) << 16) | desc.Format.0 as u64;
+            if LAST_SHAPE.swap(shape, Ordering::Relaxed) != shape {
+                log!(
+                    "screen target: {}x{} fmt={} bind={:#x} candidate={candidate}",
+                    desc.Width,
+                    desc.Height,
+                    desc.Format.0,
+                    desc.BindFlags
+                );
+            }
+        }
         CURRENT_IS_CANDIDATE.store(candidate, Ordering::Relaxed);
         CURRENT_TARGET.store(target.as_ref().map_or(0, target_said), Ordering::Relaxed);
     }

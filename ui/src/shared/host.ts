@@ -128,6 +128,9 @@ export interface JobInfo {
   /** When the delivery window ends: minutes since day 0, 00:00 (as `Telemetry.gameTime`). */
   deliveryTime: number
   plannedDistanceKm: number
+  /** The game's own time left to the next stop (its `job.remaining.time`, minutes): 0 or absent when it says
+   * nothing (an older SDK), which is when a timetable has to estimate. */
+  remainingTime?: number
   income: number
 }
 
@@ -139,6 +142,10 @@ export interface CoachJob {
   stageCount: number
   /** The leg being driven, 0-based. */
   currentStage: number
+  /** When the game plans this leg's stop to be reached, in its own minutes (`destination_stop.arrival_time.planned`
+   * at the stage's index); 0 when it says nothing. The save's `departure_time` is still empty just after the coach
+   * boards and before it pulls out, so the leg's due time falls back to this one then. */
+  stageArrival?: number
 }
 
 /** One leg of a passenger itinerary, as the player's save has it. */
@@ -274,6 +281,9 @@ export type HostMessage =
       activeEnd?: number | null
       /** Indices of the remaining intermediate coach stops, in route order. */
       coachStops?: readonly number[]
+      /** The next stop's share of the route's driving time on the played map's roads (null: no road graph), so
+       * the game's own time to the route's end gives its own time to the next stop. */
+      legRatio?: number | null
     }
   /** The ways through the route's junctions (the junction's own lanes, from the game's files): each from
    * the node it starts at to the next, as `[x, z]` points; and the turns there, by the same node: the
