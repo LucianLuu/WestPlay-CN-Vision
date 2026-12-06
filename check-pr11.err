@@ -1,0 +1,18 @@
+    Checking westplay-shared v3.0.3+7 (D:\WestPlay-dev\merge\crates\shared)
+   Compiling westplay-app v3.0.3+7 (D:\WestPlay-dev\merge\app)
+   Compiling westplay-plugin v3.0.3+7 (D:\WestPlay-dev\merge\crates\plugin)
+    Checking westplay-mapdata v3.0.3+7 (D:\WestPlay-dev\merge\crates\mapdata)
+    Checking westplay-probe v3.0.3+7 (D:\WestPlay-dev\merge\crates\probe)
+error[E0599]: no variant named `BusStop` found for enum `ItemData`
+   --> crates\mapdata\src\junctions.rs:281:23
+    |
+281 |             ItemData::BusStop { attached, node } if node != 0 => Some((attached, node)),
+    |                       ^^^^^^^ variant not found in `ItemData`
+    |
+   ::: crates\mapdata\src\sector.rs:214:1
+    |
+214 | pub enum ItemData {
+    | ----------------- variant `BusStop` not found here
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `westplay-mapdata` (lib) due to 1 previous error

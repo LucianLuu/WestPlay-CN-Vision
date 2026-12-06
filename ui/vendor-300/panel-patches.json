@@ -1,0 +1,539 @@
+{
+ "note": "3.0 official panel (vendor-300) + CN-Vision injections: accounts page, social buttons, 网页远程 / 优先显示在平板, 爱发电 links. Offsets are into the pinned vendor file; ui/scripts/patch-companion.mjs checks the sha256 first, then splices from the end.",
+ "files": [
+  {
+   "file": "assets/companion-BB_QWF30.js",
+   "sha256_vendor": "caa2412d1835c70fa611cd14dc078d7e3ce9b2a3eb7655faef2cb46604da2c34",
+   "sha256_patched": "23d4de07bcfadb5d61a180996d8fa993efadc8b32788062599afc7ef695b823d",
+   "patches": [
+    {
+     "at": 5259,
+     "old": "let[t]=(0,h.useState)(F),n={youtube:e?.youtubeSignedIn??null,spotify:e?.spotifySignedIn??null,appleMusic:e?.appleMusicSignedIn??null}",
+     "new": "return{bilibili:e?.webLogins?.bilibili?.signedIn??null,netease:e?.webLogins?.netease?.signedIn??null,qqMusic:e?.webLogins?.qqMusic?.signedIn??null,kugou:typeof e?.kugouSignedIn===`boolean`?e.kugouSignedIn:null,appleMusic:typeof e?.appleMusicSignedIn===`boolean`?e.appleMusicSignedIn:null}}function Oe(){(0,h.useEffect)(()=>{k(`bilibili_check`).catch(()=>{}),k(`netease_check`).catch(()=>{}),k(`qq_music_check`).catch(()=>{}),k(`kugou_check`).catch(()=>{}),k(`apple_music_check`).catch(()=>{})},[])}var I={ets2:`Euro Truck Simulator 2`,ats:`American Truck Simulator`},ke={ets2:`ETS2`,ats:`ATS`},Ae=[`ets2`,`ats`],je=()=>k(`setup_state`),Me=()=>k(`game_running`),Ne=e=>k(`prepare_maps_again`,{folders:e??null}),Pe=e=>k(`choose_game_folder`,{title:e}),Fe=e=>k(`check_game`,{dir:e}),Ie=(e,t)=>k(`install_into_game`,{dir:e,administrator:t}),Le=()=>k(`finish_setup`),Re=`http://westplay-maps.localhost`;function ze(e){return e?.mapFolder?{base:`${Re}/${encodeURIComponent(e.mapFolder)}`,built:e.mapBuilt}:null}var Be=e=>k(`uninstall_from_game`,{administrator:e}),Ve=e=>k(`remove_data`,{keep:e}),He=e=>k(`leave_pc`,{keep:e}),Ue={leftAlt:164,rightCtrl:163,mouseBack:5,mouseForward:6},We=Ue.leftAlt,Ge=[`volumeDown`,`playPause`,`volumeUp`,`brightnessDown`,`brightnessUp`];function Ke(e,t){return Ge.find(n=>e.keybinds[n].key===t)??null}var qe={min:.5,max:3,step:.1},Je=3e3;function Ye(){let[e,t]=(0,h.useState)(null),[n,r]=(0,h.useState)(null),i=(0,h.useRef)(0);return(0,h.useEffect)(()=>{let e=!0,n,a=()=>{let o=i.current;k(`get_settings`).then(n=>{e&&(r(null),i.current===o&&t(n))},t=>{e&&(r(String(t)),n=setTimeout(a,Je))})};a();let o=A(`settings-changed`,e=>{i.current++,t(e)});return()=>{e=!1,clearTimeout(n),o()}},[]),{settings:e,update:(0,h.useCallback)(async e=>{let n=++i.current;t(e);try{let a=await k(`update_settings`,{settings:e});i.current===n&&t(a),r(null)}catch(e){r(String(e));let a=await k(`get_settings`).catch(()=>null);a&&i.current===n&&t(a)}},[]),error:n}}function Xe(e){return e?e.error?`stopped`:e.gameConnected?e.truckSupported===!1?`unsupported`:e.screenDrawing?e.westplayOpen===!1?`original`:`live`:`notInCab`:`noGame`:`starting`}function Ze(e,t,n,r){let i=e=>new Intl.NumberFormat(t,{maximumFractionDigits:1}).format(e/1e9);return e.map.memory.note.text.replace(`{needed}`,i(n)).replace(`{free}`,i(r))}function Qe({setup:e,checks:t,checked:n,cw:r}){let[i,a]=(0,h.useState)(null),o=e.games.map(e=>e.dir).filter(e=>!t[e]),s=o.join(`|`)"
+    },
+    {
+     "at": 5423,
+     "old": "we.every(e=>n[e]===null))return;let e=F();Ee({youtube:n.youtube??e.youtube,spotify:n.spotify??e.spotify,appleMusic:n.appleMusic??e.appleMusic})},[n.youtube,n.spotify,n.appleMusic]),{youtube:n.youtube??t.youtube,spotify:n.spotify??t.spotify,appleMusic:n.appleMusic??t.appleMusic}}function Oe(){(0,h.useEffect)(()=>{let e=F();e.youtube===null&&me().catch(()=>{}),e.spotify===null&&_e().catch(()=>{}),e.appleMusic===null&&Se().catch(()=>{})},[])}var I={ets2:`Euro Truck Simulator 2`,ats:`American Truck Simulator`},ke={ets2:`ETS2`,ats:`ATS`},Ae=[`ets2`,`ats`],je=()=>k(`setup_state`),Me=()=>k(`game_running`),Ne=e=>k(`prepare_maps_again`,{folders:e??null}),Pe=e=>k(`choose_game_folder`,{title:e}),Fe=e=>k(`check_game`,{dir:e}),Ie=(e,t)=>k(`install_into_game`,{dir:e,administrator:t}),Le=()=>k(`finish_setup`),Re=`http://westplay-maps.localhost`;function ze(e){return e?.mapFolder?{base:`${Re}/${encodeURIComponent(e.mapFolder)}`,built:e.mapBuilt}:null}var Be=e=>k(`uninstall_from_game`,{administrator:e}),Ve=e=>k(`remove_data`,{keep:e}),He=e=>k(`leave_pc`,{keep:e}),Ue={leftAlt:164,rightCtrl:163,mouseBack:5,mouseForward:6},We=Ue.leftAlt,Ge=[`volumeDown`,`playPause`,`volumeUp`,`brightnessDown`,`brightnessUp`];function Ke(e,t){return Ge.find(n=>e.keybinds[n].key===t)??null}var qe={min:.5,max:3,step:.1},Je=3e3;function Ye(){let[e,t]=(0,h.useState)(null),[n,r]=(0,h.useState)(null),i=(0,h.useRef)(0);return(0,h.useEffect)(()=>{let e=!0,n,a=()=>{let o=i.current;k(`get_settings`).then(n=>{e&&(r(null),i.current===o&&t(n))},t=>{e&&(r(String(t)),n=setTimeout(a,Je))})};a();let o=A(`settings-changed`,e=>{i.current++,t(e)});return()=>{e=!1,clearTimeout(n),o()}},[]),{settings:e,update:(0,h.useCallback)(async e=>{let n=++i.current;t(e);try{let a=await k(`update_settings`,{settings:e});i.current===n&&t(a),r(null)}catch(e){r(String(e));let a=await k(`get_settings`).catch(()=>null);a&&i.current===n&&t(a)}},[]),error:n}}function Xe(e){return e?e.error?`stopped`:e.gameConnected?e.truckSupported===!1?`unsupported`:e.screenDrawing?e.westplayOpen===!1?`original`:`live`:`notInCab`:`noGame`:`starting`}function Ze(e,t,n,r){let i=e=>new Intl.NumberFormat(t,{maximumFractionDigits:1}).format(e/1e9);return e.map.memory.note.text.replace(`{needed}`,i(n)).replace(`{free}`,i(r))}function Qe({setup:e,checks:t,checked:n,cw:r}){let[i,a]=(0,h.useState)(null),o=e.games.map(e=>e.dir).filter(e=>!t[e]),s=o.join(`|`);return(0,h.useEffect)(()=>{if(",
+     "new": ""
+    },
+    {
+     "at": 21064,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 21122,
+     "old": "Kreosus`,note:`Kreosus",
+     "new": "爱发电`,note:`爱发电"
+    },
+    {
+     "at": 35090,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 35143,
+     "old": "Kreosus`,note:`Obre Kreosus",
+     "new": "爱发电`,note:`Obre 爱发电"
+    },
+    {
+     "at": 47992,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 48052,
+     "old": "Kreosus`,note:`Otevře Kreosus",
+     "new": "爱发电`,note:`Otevře 爱发电"
+    },
+    {
+     "at": 60846,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 60899,
+     "old": "Kreosus`,note:`Åbner Kreosus",
+     "new": "爱发电`,note:`Åbner 爱发电"
+    },
+    {
+     "at": 75000,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 75061,
+     "old": "Kreosus unterstützen`,note:`Öffnet Kreosus",
+     "new": "爱发电 unterstützen`,note:`Öffnet 爱发电"
+    },
+    {
+     "at": 89519,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 89571,
+     "old": "Kreosus`,note:`Ανοίγει το Kreosus",
+     "new": "爱发电`,note:`Ανοίγει το 爱发电"
+    },
+    {
+     "at": 102225,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 102275,
+     "old": "Kreosus`,note:`Opens Kreosus",
+     "new": "爱发电`,note:`Opens 爱发电"
+    },
+    {
+     "at": 116245,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 116298,
+     "old": "Kreosus`,note:`Abre Kreosus",
+     "new": "爱发电`,note:`Abre 爱发电"
+    },
+    {
+     "at": 133518,
+     "old": "Kreosus",
+     "new": "爱发电 "
+    },
+    {
+     "at": 133571,
+     "old": "Kreosuses`,note:`Kreosus",
+     "new": "爱发电 es`,note:`爱发电"
+    },
+    {
+     "at": 147444,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 147526,
+     "old": "Kreosus-en`,note:`Kreosus",
+     "new": "爱发电-en`,note:`爱发电"
+    },
+    {
+     "at": 160929,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 174928,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 174984,
+     "old": "Kreosus`,note:`Ouvre Kreosus",
+     "new": "爱发电`,note:`Ouvre 爱发电"
+    },
+    {
+     "at": 188790,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 188840,
+     "old": "Kreosus`,note:`Abre Kreosus",
+     "new": "爱发电`,note:`Abre 爱发电"
+    },
+    {
+     "at": 201946,
+     "old": "Kreosus",
+     "new": "爱发电 "
+    },
+    {
+     "at": 202005,
+     "old": "Kreosusu`,note:`Kreosus",
+     "new": "爱发电 u`,note:`爱发电"
+    },
+    {
+     "at": 215795,
+     "old": "Kreosus",
+     "new": "爱发电 "
+    },
+    {
+     "at": 215877,
+     "old": "Kreosuson`,note:`Megnyitja a Kreosus",
+     "new": "爱发电 on`,note:`Megnyitja a 爱发电 "
+    },
+    {
+     "at": 229604,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 229662,
+     "old": "Kreosus`,note:`Apre Kreosus",
+     "new": "爱发电`,note:`Apre 爱发电"
+    },
+    {
+     "at": 238915,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 238962,
+     "old": "Kreosus で応援する`,note:`ブラウザーで Kreosus",
+     "new": "爱发电 で応援する`,note:`ブラウザーで 爱发电"
+    },
+    {
+     "at": 252029,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 252114,
+     "old": "Kreosus-ზე`,note:`Kreosus",
+     "new": "爱发电-ზე`,note:`爱发电"
+    },
+    {
+     "at": 261153,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 261206,
+     "old": "Kreosus에서 후원하기`,note:`브라우저에서 Kreosus",
+     "new": "爱发电에서 후원하기`,note:`브라우저에서 爱发电"
+    },
+    {
+     "at": 274262,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 274324,
+     "old": "Kreosus“`,note:`„Kreosus",
+     "new": "爱发电“`,note:`„爱发电"
+    },
+    {
+     "at": 287261,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 287324,
+     "old": "Kreosus`,note:`Kreosus",
+     "new": "爱发电`,note:`爱发电"
+    },
+    {
+     "at": 301136,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 301194,
+     "old": "Kreosus`,note:`Kreosus",
+     "new": "爱发电`,note:`爱发电"
+    },
+    {
+     "at": 315034,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 315088,
+     "old": "Kreosus`,note:`Opent Kreosus",
+     "new": "爱发电`,note:`Opent 爱发电"
+    },
+    {
+     "at": 328017,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 328071,
+     "old": "Kreosus`,note:`Åpner Kreosus",
+     "new": "爱发电`,note:`Åpner 爱发电"
+    },
+    {
+     "at": 341300,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 341359,
+     "old": "Kreosus`,note:`Otwiera Kreosus",
+     "new": "爱发电`,note:`Otwiera 爱发电"
+    },
+    {
+     "at": 354760,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 354809,
+     "old": "Kreosus`,note:`Abre o Kreosus",
+     "new": "爱发电`,note:`Abre o 爱发电"
+    },
+    {
+     "at": 368209,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 368264,
+     "old": "Kreosus`,note:`Abre o Kreosus",
+     "new": "爱发电`,note:`Abre o 爱发电"
+    },
+    {
+     "at": 381732,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 381789,
+     "old": "Kreosus`,note:`Deschide Kreosus",
+     "new": "爱发电`,note:`Deschide 爱发电"
+    },
+    {
+     "at": 394964,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 395020,
+     "old": "Kreosus`,note:`Kreosus",
+     "new": "爱发电`,note:`爱发电"
+    },
+    {
+     "at": 407993,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 408055,
+     "old": "Kreosus`,note:`Otvorí Kreosus",
+     "new": "爱发电`,note:`Otvorí 爱发电"
+    },
+    {
+     "at": 421139,
+     "old": "Kreosus",
+     "new": "爱发电 "
+    },
+    {
+     "at": 421193,
+     "old": "Kreosusu`,note:`Kreosus",
+     "new": "爱发电 u`,note:`爱发电"
+    },
+    {
+     "at": 442474,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 442535,
+     "old": "Kreosus-у`,note:`Kreosus",
+     "new": "爱发电-у`,note:`爱发电"
+    },
+    {
+     "at": 456050,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 456104,
+     "old": "Kreosus`,note:`Öppnar Kreosus",
+     "new": "爱发电`,note:`Öppnar 爱发电"
+    },
+    {
+     "at": 469026,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 469094,
+     "old": "Kreosus’ta destek ol`,note:`Kreosus",
+     "new": "爱发电’ta destek ol`,note:`爱发电"
+    },
+    {
+     "at": 482214,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 482268,
+     "old": "Kreosus`,note:`Kreosus",
+     "new": "爱发电`,note:`爱发电"
+    },
+    {
+     "at": 495206,
+     "old": "Kreosus",
+     "new": "爱发电"
+    },
+    {
+     "at": 495261,
+     "old": "Kreosus`,note:`Mở Kreosus",
+     "new": "爱发电`,note:`Mở 爱发电"
+    },
+    {
+     "at": 502833,
+     "old": " Kreosus 上支持它的开发，单次或每月均可。`,button:`在 Kreosus 上支持`,note:`将在浏览器中打开 Kreosus",
+     "new": "爱发电上支持它的开发，单次或每月均可。`,button:`在爱发电上支持`,note:`将在浏览器中打开爱发电"
+    },
+    {
+     "at": 510311,
+     "old": " Kreosus 上支持它的開發，單次或每月皆可。`,button:`在 Kreosus 上支持`,note:`將在瀏覽器中開啟 Kreosus",
+     "new": "爱发电上支持它的開發，單次或每月皆可。`,button:`在爱发电上支持`,note:`將在瀏覽器中開啟爱发电"
+    },
+    {
+     "at": 567534,
+     "old": "Sign in to YouTube`,sub:`Optional. Sign in to see your own recommendations, subscriptions and history on the truck’s screen. You sign in with Google",
+     "new": "Accounts`,sub:`Sign in to see your own feed, follows and updates on the truck's screen.`,signIn:`Sign In`,signOut:`Sign Out`,signedIn:`Signed in`,notSignedIn:`Not signed in`,finishInWindow:`Finish signing in in the browser window`,signingIn:{title:`Sign In`,text:`Continue in the browser window`},bilibili:{title:`Bilibili`,sub:`Sign in to see your own feed, follows and updates on the truck's screen.`,signIn:`Sign In`,signOut:`Sign Out`,signedIn:`Signed in`,notSignedIn:`Not signed in`,finishInWindow:`Finish signing in in the browser window`,signingIn:{title:`Sign In`,text:`Continue in the browser window`}},netease:{title:`NetEase Cloud Music`,sub:`Sign in to play your own playlists and daily picks on the truck's screen.`,signIn:`Sign In`,signOut:`Sign Out`,signedIn:`Signed in`,notSignedIn:`Not signed in`,finishInWindow:`Finish signing in in the browser window`,signingIn:{title:`Sign In`,text:`Continue in the browser window`}},qqMusic:{title:`QQ Music`,sub:`Sign in to play your own playlists and favourites on the truck's screen.`,signIn:`Sign In`,signOut:`Sign Out`,signedIn:`Signed in`,notSignedIn:`Not signed in`,finishInWindow:`Finish signing in in the browser window`,signingIn:{title:`Sign In`,text:`Continue in the browser window`}}},spotify:{title:`Sign in to Spotify`,sub:`Optional. Sign in to play Spotify on the truck’s screen, with your own playlists and library. You sign in to Spotify"
+    },
+    {
+     "at": 567744,
+     "old": "signIn:`Sign In`,signOut:`Sign Out`,signedIn:`Signed in`,notSignedIn:`Not signed in",
+     "new": "finishInWindow:`Finish signing in in the Spotify window`,signingIn:{title:`Signing in to Spotify`,text:`Continue in the Spotify window`}},appleMusic:{title:`Sign in to Apple Music`,sub:`Optional. Sign in to play Apple Music on the truck’s screen, with your own playlists and library. You sign in to Apple Music in a separate window, and WestPlay never sees your account."
+    },
+    {
+     "at": 567870,
+     "old": "Google window`,notNow:`Skip",
+     "new": "Apple Music window"
+    },
+    {
+     "at": 567931,
+     "old": "YouTube`,text:`Continue in the Google window`}},spotify:{title:`Sign in to Spotify`,sub:`Optional. Sign in to play Spotify on the truck’s screen, with your own playlists and library. You sign in to Spotify in a separate window, and WestPlay never sees your account.`,finishInWindow:`Finish signing in in the Spotify window`,signingIn:{title:`Signing in to Spotify`,text:`Continue in the Spotify window`}},appleMusic:{title:`Sign in to Apple Music`,sub:`Optional. Sign in to play Apple Music on the truck’s screen, with your own playlists and library. You sign in to Apple Music in a separate window, and WestPlay never sees your account.`,finishInWindow:`Finish signing in in the Apple Music window`,signingIn:{title:`Signing in to ",
+     "new": ""
+    },
+    {
+     "at": 792977,
+     "old": "登录 YouTube`,sub:`可选。登录后，卡车屏幕上会显示你的推荐、订阅内容和观看记录。登录在单独的 Google 窗口中进行，WestPlay 看不到你的账号信息",
+     "new": "账号`,sub:`登录后在卡车屏幕上显示自己的推荐、关注和动态"
+    },
+    {
+     "at": 793143,
+     "old": " Google 窗口中完成登录`,notNow:`跳过`,signingIn:{title:`正在登录 YouTube`,text:`请在 Google 窗口中继续`",
+     "new": "浏览器窗口中完成登录`,signingIn:{title:`登录`,text:`请在浏览器窗口中继续`},bilibili:{title:`Bilibili`,sub:`登录后在卡车屏幕上显示自己的推荐、关注和动态。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在浏览器窗口中完成登录`,signingIn:{title:`登录`,text:`请在浏览器窗口中继续`}},netease:{title:`网易云音乐`,sub:`登录后在卡车屏幕上播放自己的歌单和每日推荐。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在浏览器窗口中完成登录`,signingIn:{title:`登录`,text:`请在浏览器窗口中继续`}},qqMusic:{title:`QQ 音乐`,sub:`登录后在卡车屏幕上播放自己的歌单和收藏。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在浏览器窗口中完成登录`,signingIn:{title:`登录`,text:`请在浏览器窗口中继续`}"
+    },
+    {
+     "at": 797402,
+     "old": "登入 YouTube`,sub:`選用。登入後，卡車螢幕上會顯示你的推薦內容、訂閱內容和觀看記錄。登入會在獨立的 Google 視窗中進行，WestPlay 看不到你的帳戶資訊",
+     "new": "賬號`,sub:`登入後在卡車螢幕上顯示自己的推薦、關注和動態"
+    },
+    {
+     "at": 797569,
+     "old": " Google 視窗中完成登入`,notNow:`略過`,signingIn:{title:`正在登入 YouTube`,text:`請在 Google 視窗中繼續`",
+     "new": "瀏覽器視窗中完成登入`,signingIn:{title:`登入`,text:`請在瀏覽器視窗中繼續`},bilibili:{title:`Bilibili`,sub:`登入後在卡車螢幕上顯示自己的推薦、關注和動態。`,signIn:`登入`,signOut:`登出`,signedIn:`已登入`,notSignedIn:`未登入`,finishInWindow:`請在瀏覽器視窗中完成登入`,signingIn:{title:`登入`,text:`請在瀏覽器視窗中繼續`}},netease:{title:`網易雲音樂`,sub:`登入後在卡車螢幕上播放自己的歌單和每日推薦。`,signIn:`登入`,signOut:`登出`,signedIn:`已登入`,notSignedIn:`未登入`,finishInWindow:`請在瀏覽器視窗中完成登入`,signingIn:{title:`登入`,text:`請在瀏覽器視窗中繼續`}},qqMusic:{title:`QQ 音樂`,sub:`登入後在卡車螢幕上播放自己的歌單和收藏。`,signIn:`登入`,signOut:`登出`,signedIn:`已登入`,notSignedIn:`未登入`,finishInWindow:`請在瀏覽器視窗中完成登入`,signingIn:{title:`登入`,text:`請在瀏覽器視窗中繼續`}"
+    },
+    {
+     "at": 813868,
+     "old": "",
+     "new": "alive`&&k(`preview_alive`).catch(()=>{}),r.type===`"
+    },
+    {
+     "at": 830803,
+     "old": "",
+     "new": "\r"
+    },
+    {
+     "at": 833172,
+     "old": "",
+     "new": "\r"
+    },
+    {
+     "at": 837255,
+     "old": "youtube:{name:`YouTube",
+     "new": "bilibili:{name:`Bilibili"
+    },
+    {
+     "at": 837315,
+     "old": "fe,signOut:pe,signingIn:e=>e?.youtubeS",
+     "new": "()=>k(`bilibili_sign_in`),signOut:()=>k(`bilibili_sign_out`),signingIn:e=>e?.webLogins?.bilibili?.s"
+    },
+    {
+     "at": 837385,
+     "old": "},spotify:{name:`Spotify",
+     "new": ".bilibili},netease:{name:`网易云音乐"
+    },
+    {
+     "at": 837447,
+     "old": "he,signOut:ge,signingIn:e=>e?.spotifySigningIn??!1,words:e=>e.spotify",
+     "new": "()=>k(`netease_sign_in`),signOut:()=>k(`netease_sign_out`),signingIn:e=>e?.webLogins?.netease?.signingIn??!1,words:e=>e.accounts.netease},qqMusic:{name:`QQ 音乐`,app:`youtubeMusic`,glow:W.spotify,signIn:()=>k(`qq_music_sign_in`),signOut:()=>k(`qq_music_sign_out`),signingIn:e=>e?.webLogins?.qqMusic?.signingIn??!1,words:e=>e.accounts.qqMusic},kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.youtube,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:()=>!1,words:()=>({finishInWindow:``,signingIn:{title:``,text:``}})"
+    },
+    {
+     "at": 837581,
+     "old": "P,signOut:ve",
+     "new": "()=>k(`apple_music_sign_in`),signOut:()=>k(`apple_music_sign_out`)"
+    },
+    {
+     "at": 837663,
+     "old": "youtube`,`spotify",
+     "new": "bilibili`,`netease`,`qqMusic`,`kugou"
+    },
+    {
+     "at": 837768,
+     "old": "youtube",
+     "new": "bilibili"
+    },
+    {
+     "at": 837827,
+     "old": "",
+     "new": "??ni[ri[0]]"
+    },
+    {
+     "at": 838196,
+     "old": "",
+     "new": "&&!!l"
+    },
+    {
+     "at": 857545,
+     "old": "",
+     "new": "s)(X,{title:`屏幕显示`,place:6,children:[(0,R.jsx)(Z,{title:`优先显示在平板`,detail:`WestPlay 优先显示在平板上，即使卡车自己的屏幕也显示它。`,accessory:(0,R.jsx)(ar,{on:t.settings?.screen?.tabletFirst??!0,label:`优先显示在平板`,change:e=>t.update&&t.update({...t.settings,screen:{...t.settings.screen,tabletFirst:e}})})}),(0,R.jsx)(Z,{title:`网页远程`,detail:`同一网络下的手机或平板，用浏览器打开 WestPlay。`,accessory:(0,R.jsx)(ar,{on:t.settings?.mobileWebUi??!1,label:`网页远程`,change:e=>t.update&&t.update({...t.settings,mobileWebUi:e})})}),(0,R.jsx)(Qa,{status:e,on:t.settings?.mobileWebUi??!1})]}),(0,R.jsx"
+    },
+    {
+     "at": 880506,
+     "old": "youtube===null&&a.spotify",
+     "new": "bilibili===null&&a.netease===null&&a.qqMusic===null&&a.kugou"
+    },
+    {
+     "at": 880566,
+     "old": "youtube&&`YouTube`,a.spotify&&`Spotify",
+     "new": "bilibili&&`Bilibili`,a.netease&&`网易云音乐`,a.qqMusic&&`QQ 音乐`,a.kugou&&`酷狗音乐"
+    },
+    {
+     "at": 881852,
+     "old": "",
+     "new": "Pa,{g:n})},e))})]})}var ga=[{site:`bilibili`,name:`Lucian 的 B站`,glyph:`M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76s2.262-1.52 3.773-1.574h.774l-1.92-1.92a1.56 1.56 0 0 1-.407-.986c0-.401.13-.75.394-1.047l.387-.4c.296-.263.65-.394 1.06-.394.411 0 .764.131 1.06.394L8 2.427h8l1.92-1.92c.296-.263.65-.394 1.06-.394.41 0 .764.131 1.06.394l.387.4c.263.296.394.645.394 1.046 0 .402-.136.73-.407.986l-1.92 1.92zm.854 2.08H5.333c-.896-.004-1.65.317-2.267.96-.616.644-.93 1.413-.933 2.307v7.36c.004.893.317 1.65.933 2.306.617.644 1.371.96 2.267.973h13.334c.896-.013 1.65-.329 2.266-.973.617-.656.93-1.413.934-2.306v-7.36c-.004-.894-.317-1.663-.934-2.307-.616-.643-1.37-.964-2.266-.96zM7.36 9.92a1.28 1.28 0 0 1 .374.907c0 .36-.125.66-.374.89-.25.24-.56.36-.934.36-.373 0-.68-.12-.92-.36-.24-.23-.36-.53-.36-.89 0-.354.12-.664.36-.894.24-.24.547-.36.92-.36.374 0 .684.12.934.36zm9.28 0c.25-.24.56-.36.934-.36.373 0 .68.12.92.36.25.23.374.54.374.894 0 .36-.125.66-.374.89-.24.24-.547.36-.92.36-.374 0-.684-.12-.934-.36-.25-.23-.374-.53-.374-.89 0-.354.125-.664.374-.894z`},{site:`github`,name:`我们的 GitHub`,glyph:`M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12`},{site:`afdian`,name:`爱发电`,glyph:`data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAGTElEQVR42s2Za4hVVRTH//vemXE0wcRSFDSlyLJQzCI1S4hCQ0sFiTKaHpKoXwIzBKGnfSh6kKUJUViSH6JIySzNSkuoiKKSSq3UMnWKNJVMTWfurw+uDYvTuXPPOXOnXHC4556zz95r7bXWfz22ZASU3H0/YD7wCnCUU1QB/gCGJsf/7xSZAc4CngB2829qs9+3bWz5dGG+0X5nAPsTTB8CfrT7EybE1tNRA3cmGN8GPA20AJuN+Uj3nW4aGAMcM+Z+AmYDjcAtwGHH+O/AHUAJaAIaOrjKNi55xfclINSD/wB8JukySV9K+khSq6Tukh6wMYclLZe0MIRwrM6b1yAJSZUQAkUFqNj9NZIWSRpr/9sllSStlbRCUjdJzZLaOpivJKlicwy3+2DXYUkrbcxXkrb7DQHKIYT2IrsQaRjwaMIXTtI1dBzYAywFrovmFE0vrwD7DOPvsf8PAT/YsyJ0wgRvS7mq0RdAi9dGHhNaLWmK2f6oEEIrcKaksyXdaP5QiypmGl9L+tyZUtK0Rkq6RFJfSZMkDUjMs0rS/BDCTqAhhNCWRQPDgYMOPkf+R+jXA5hq0d7TAWBcLk3YRB4uZ3p1As12Nda4qsFnhNCmOC4FyjckfG9GJiFcJH4wsRPrgelAczLtMCZKWR0ukWdFhw0xJrh3s13eBTDRwW1NPI4R+VBCkG+BZcBkoFvKt2UXvMrJAOXmHhHNM2VM2eVj1zn02w8MMmFLtYQo2+9QYE0VtPgFeBN42HxnULW5bNE45zRj6iAwwN6FDqxhsmW+AB+7CB4yacLuJwGrgF+rCFOxVPstc8SJwASgR2LOu934CnBeR8mgE+IGt9aSzE6dzFOsNpgKPA+01sDzmE/NtdR8deLdXVkYAZrs9xH3bUteZCqnoEUPYLQldSuAz4E/qwhyNGF647Km4dHB7X69aW4v0L2a+dWarFxNcqAPMAqYZSl4K9BuF2Zig/NGWOc/Y0zrFeDeTKhUa2dsJ2YBTwG3ud261gSIKLI0zb9yZqsCnrX59plphkLpuJtwYcJcdgMvJZ4tcD5VKlrqGrNDXLU4u7AWXBD6xtR6MiXpOw7cHBfpbOHiTGmZrbWh0yWtq5PXAN+5krMVGN8pO60eU8a4XKlfITNyu/GC2+2/7f5r4IJ6Mp/omJzjIPziQlpwuzHY4DM66zqgb72ZT/hCGfjUzGhODHq5FwshAMyzOqEs6T1J00MIR6wsbFMXUAihHWiz8rQpPm/Is/s2yUpJM+zxB5Im2vNSoZo2H4BEk8FXSnmYX+CYX2eNAMw3UBeSdS1Oxr9FHHe0S8p2WwQOPrrWq9eTEjwD0Bv42XgYkdmJzXkagbWuWhqdCGx9YmpdbyHcGue7WHNeJgHcx9Pcx3MjAhg6NFvOvs9ppSs0cZNpf1tM6jL7gKSrzcY/CSE8Z2bTHkKoSOotaYyk/pIuNFst1ZHxYXZ7pdn+RknHDQFrolB0zPPt4/UmeYjII+mAtR4HSNpi7ysdIElZEh0hlgON8ZI2Aa9b+1OSdhiUk8eBY4l51X/Rma5iurFpdgCYF4NbVgGiAw9LE8BljaHGfN0tDbm1lhO6ZsGqKgXTyiIamOarpQI7Osel32d0JLSrPQYDi63V/5pVd5HuzyrAO/bBM0XyHaehYdY4W5XsCaXgfpMdruwHLneb0A94NVZ8WXdugQmwy2AzN1S6WmJgbJZVaa3EcT2BI2633zfbbwam2LP2rKnsQDfZbZ0oEUPOc7tFKQXTb8Bf9nxPHj94w9T2fVrLMK85ZVivl9UY7WZ2J1IceWYeASa4XGilM4OGLjgxHQBsdIzeAFwEPAnsBN4Fri+S0D3uJv3QFTGltL5ozrZNcO3+rW6d1YmEsVtuC0j0OTe5ybcDE9IaYmlBxjFZSo4xVLrdzCXScosdcc7GJD95bbdkMLYu0SPdbN26XgU00GTxZUvCvl90LcZQl5TdoVIz8FhKn3QH8LL1Usc6TI9XjAfDbcziFMYPufO6mm31IjZbsixUlhvNkTRZUs+URHBXYo1gz/vbka2nNquv54UQthrjFD0/zuwT7kxhkZ1utuc40axYHbEEuLRIGzLUoWcTYmoM9JY0RFKLpF6SrpB0ru16SJxG/qFTB+i7Qgh7vYlGDWehfwAm0suJq88VSwAAAABJRU5ErkJggg==`}];function Qa({status:e,on:t}){let[n,r]=(0,h.useState)(!1);if(!t)return null;let i=e?.mobileWebUi;if(!i||i.state===`off`)return(0,R.jsx)(($),{children:`正在启动…`});if(i.state===`error`)return(0,R.jsx)(($),{tone:`bad`,children:`无法启动：${i.message}`});let a=i.pairingUrl;if(!a)return(0,R.jsx)(($),{children:`没有可用的局域网地址`});return(0,R.jsxs)(R.Fragment,{children:[(0,R.jsx)(Z,{title:a,detail:n?`已复制`:`点击复制配对链接`,wrap:!0,onClick:()=>{navigator.clipboard.writeText(a).then(()=>r(!0),()=>r(!1))}})]})}function Pa({g:e}){return e.startsWith(`data:`)?(0,R.jsx)(`img`,{src:e,alt:``,\"aria-hidden\":`true`}):(0,R.jsx)("
+    },
+    {
+     "at": 881929,
+     "old": "n})})},e))})]})}var ga=[{site:`youtube`,name:`YouTube`,glyph:`M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z`},{site:`discord`,name:`Discord`,glyph:`M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z`},{site:`patreon`,name:`Patreon`,glyph:`M22.957 7.21c-.004-3.064-2.391-5.576-5.191-6.482-3.478-1.125-8.064-.962-11.384.604C2.357 3.231 1.093 7.391 1.046 11.54c-.039 3.411.302 12.396 5.369 12.46 3.765.047 4.326-4.804 6.068-7.141 1.24-1.662 2.836-2.132 4.801-2.618 3.376-.836 5.678-3.501 5.673-7.031Z`}];",
+     "new": "e})})}"
+    }
+   ]
+  },
+  {
+   "file": "assets/companion-BtxdEn94.css",
+   "sha256_vendor": "5dcdef29847a814a3f65451956025b5d73a415f1ee7539268492edc0915e3433",
+   "sha256_patched": "4cb91fa6243473df35b5949b73b33f59a794b7beb0afd5662b3c50c9da2be3ad",
+   "patches": [
+    {
+     "at": 21320,
+     "old": "youtube]:hover{color:#f03",
+     "new": "bilibili]:hover{color:#f96599"
+    },
+    {
+     "at": 21375,
+     "old": "discord]:hover{color:#5865f2",
+     "new": "github]:hover{color:#fff"
+    },
+    {
+     "at": 21433,
+     "old": "patreon]:hover{color:#fff",
+     "new": "afdian]:hover{color:#996ce0}.cp-socials img{width:15px;height:15px;display:block;object-fit:contain}.cp-socials button[data-site=afdian]:hover img{filter:brightness(0) saturate(100%) invert(45%) sepia(45%) saturate(1800%) hue-rotate(235deg) brightness(95%) contrast(95%)"
+    },
+    {
+     "at": 31041,
+     "old": "\n",
+     "new": "\r\n"
+    }
+   ]
+  }
+ ]
+}

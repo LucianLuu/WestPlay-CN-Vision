@@ -1,0 +1,18 @@
+daf.xf_electric                  /ui/dashboard/daf_xf_electric.sii               1440 x 540    2.6667 CLUSTER
+daf.xf_electric                  /ui/dashboard/daf_xf_electric_uk.sii            1440 x 540    2.6667 CLUSTER
+iveco.sway                       /ui/dashboard/iveco_sway_ic10.sii               1280 x 480    2.6667 CLUSTER
+iveco.sway                       /ui/dashboard/iveco_sway_ic10_mph.sii           1280 x 480    2.6667 CLUSTER
+man.tgx_2020                     /ui/dashboard/man_tgx_2020.sii                  1440 x 540    2.6667 CLUSTER
+man.tgx_2020                     /ui/dashboard/man_tgx_2020_mph.sii              1440 x 540    2.6667 CLUSTER
+renault.t                        /ui/dashboard/renault_t_2024.sii                1440 x 540    2.6667 CLUSTER
+renault.t                        /ui/dashboard/renault_t_2024_uk.sii             1440 x 540    2.6667 CLUSTER
+scania.r_2016                    /ui/dashboard/scania_2025.sii                   1440 x 540    2.6667 CLUSTER
+scania.s_2016                    /ui/dashboard/scania_2025.sii                   1440 x 540    2.6667 CLUSTER
+scania.s_2024e                   /ui/dashboard/scania_s_2024e.sii                 800 x 800    1.0000 
+volvo.fh_2021                    /ui/dashboard/volvo_fh_2021.sii                 1440 x 540    2.6667 CLUSTER
+volvo.fh_2021                    /ui/dashboard/volvo_fh_2021_mph.sii             1440 x 540    2.6667 CLUSTER
+volvo.fh_2024                    /ui/dashboard/volvo_fh_2024.sii                 1440 x 540    2.6667 CLUSTER
+volvo.fh_2024                    /ui/dashboard/volvo_fh_2024_mph.sii             1440 x 540    2.6667 CLUSTER
+man.lions_24                     /ui/dashboard/man_lions_24.sii                  1440 x 540    2.6667 CLUSTER
+scania.touring_23                /ui/dashboard/scania_touring_23.sii             1000 x 784    1.2755 
+volvo.9700_23                    /ui/dashboard/volvo_9700_23.sii                 1440 x 540    2.6667 CLUSTER

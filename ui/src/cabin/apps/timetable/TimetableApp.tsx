@@ -13,9 +13,10 @@ import './timetable.css'
  * coach drives is live, though: the leg is the SDK's current one, and the distance left is the SDK's
  * `navigation.distance` — on a passenger job the game routes to the next stop, so that is the leg's left over,
  * counting down as the coach moves. The save's `planned_distance` less its count of driven metres is the
- * fallback (a route that reads past the leg's own). The time left is that distance at the leg's planned pace,
- * and the save's due time is what the drive is measured against, so being on time shows the whole way. With no
- * passenger job it says there is no timetable (owner 2026-12-04; live figures owner 2026-12-06).
+ * fallback (a route that reads past the leg's own). The time left is that distance at the speed the coach is
+ * making (its cruise when stopped; the leg's planned time covers ferries and stops, so it can't be scaled by
+ * distance), and the save's due time is what the drive is measured against, so being on time shows the whole
+ * way. With no passenger job it says there is no timetable (owner 2026-12-04; live figures owner 2026-12-06).
  */
 export function TimetableApp() {
   const text = useText()
@@ -62,14 +63,25 @@ export function TimetableApp() {
         ? navKm
         : null
   const leftKm = leg ? (liveKm ?? Math.max(0, leg.distance - leg.travelled / 1000)) : telemetry.navigationDistance / 1000
-  const pace = leg && leg.distance > 0 ? Math.min(1, leftKm / leg.distance) : 1
-  const left = leg ? leg.stageTime * pace : telemetry.navigationTime / 60
-  // On time or not by the game's own clock (the leg's due time is in it); shown by the cab's clock, which a
-  // Convoy session and the profile's time zone shift (shared/host.ts `cabClock`).
+  // The time left, from the game's own routing: its time to the end of the run, taken for the part of it the leg
+  // is. The SDK's `bus_job` carries only the stage (no on-time state — the game keeps that to itself), so what
+  // its routing says at the speed being made is the nearest thing to the game's own timetable. A leg's planned
+  // time can't stand in for it: the 154 km to Bastia are 1040 minutes, most of them at sea. Standing still, the
+  // leg's road at its cruise is the fallback.
+  const cruising = telemetry.speed > 10 ? telemetry.speed : 70
+  const left =
+    leg && routeKm !== null && navKm !== null && telemetry.navigationTime > 0
+      ? (telemetry.navigationTime / 60) * Math.min(1, routeKm / navKm)
+      : leg
+        ? (leftKm / cruising) * 60
+        : telemetry.navigationTime / 60
+  // On time or not by the game's own clock. The SDK's `bus_job` has the stage only (the game keeps its verdict to
+  // itself), and the game counts a stop on time until its due time passes — an estimate can't answer it: the leg
+  // to Bastia is mostly ferry, and scaling its planned time by distance said "402 minutes late" where the game
+  // said on time (owner, 2026-12-06). So: past the due time is late, by how much; before it, on time.
   const now = telemetry.gameTime
-  const etaGame = now + left
   const due = leg?.due ?? (job && job.deliveryTime > 0 ? job.deliveryTime : null)
-  const diff = due !== null ? Math.round(etaGame) - due : null
+  const diff = due !== null ? Math.max(0, Math.round(now) - due) : null
   const remaining = formatTripDistance(leftKm * 1000, text.decimal, mph)
   const eta = formatGameTime(Math.round(cabClock(telemetry, shift) + left))
   const arriveBy = due !== null ? formatDeadline(due, now, text.days) : '—'

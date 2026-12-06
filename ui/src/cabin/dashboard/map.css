@@ -318,3 +318,10 @@
     width: 24px;
   }
 }
+
+/* 百步接管这张地图、并且已经铺满整块画出车道级视图时（它给 `.map-tile` 加的 `.wp-lane-live`），
+   WestPlay 自己这张地图不再显示：它的 canvas 也不再合成。非车道级时（停车、没有车道数据、ATS）
+   百步只有 HUD，底图仍要靠这一张，所以只对 `.wp-lane-live` 生效。 */
+.map-tile[data-wp-lane-app].wp-lane-live .map-content > .road-map-host {
+  display: none;
+}

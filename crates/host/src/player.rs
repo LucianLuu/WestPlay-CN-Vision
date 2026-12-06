@@ -90,6 +90,8 @@ impl PlayerWatch {
             // mods change (`stops_from`).
             let mut stops: Option<Arc<StopNames>> = None;
             let mut stops_from: Option<(String, usize, PathBuf)> = None;
+            // Said once while there's no save to read: what was looked in, and what the game says is playing.
+            let mut said_missing = false;
             loop {
                 if let Some(played) = Kind::of_bridge(bridge.bridge().plugin.game.load(Ordering::Acquire))
                     && played != kind
@@ -104,16 +106,38 @@ impl PlayerWatch {
                 // The newest save of the profile the game has selected (its log), else the newest of all: of the
                 // Documents folder's profiles and the Steam account's signed in now (its Steam Cloud's).
                 let userdata = places::steam_user();
-                let latest = documents.as_deref().and_then(|dir| {
-                    let selected = profiles::selected(dir);
-                    let of_selected = selected.as_deref().and_then(|name| {
-                        save::latest_of(dir, userdata.as_deref(), kind.steam_app(), |folder| {
-                            profiles::name_from_folder(folder).as_deref() == Some(name)
-                        })
+                // Twice: the folders are worked out once at start, when Steam may still be writing the launch
+                // options the game's `-homedir` is in — then they'd be missed for the whole run (2026-12-06: a
+                // player's timetable had no legs until WestPlay was restarted). Looked for again here instead.
+                let mut latest = None;
+                for _ in 0..2 {
+                    latest = documents.as_deref().and_then(|dir| {
+                        let selected = profiles::selected(dir);
+                        let of_selected = selected.as_deref().and_then(|name| {
+                            save::latest_of(dir, userdata.as_deref(), kind.steam_app(), |folder| {
+                                profiles::name_from_folder(folder).as_deref() == Some(name)
+                            })
+                        });
+                        of_selected.or_else(|| save::latest(dir, userdata.as_deref(), kind.steam_app()))
                     });
-                    of_selected.or_else(|| save::latest(dir, userdata.as_deref(), kind.steam_app()))
-                });
+                    if latest.is_some() {
+                        break;
+                    }
+                    documents = places::game_documents(kind);
+                    game = game::find(kind).into_iter().next();
+                }
                 let stamped = latest.and_then(|path| Some((std::fs::metadata(&path).ok()?.modified().ok()?, path)));
+                if stamped.is_none() && !said_missing {
+                    said_missing = true;
+                    log!(
+                        "save: none found (documents {:?}, profile {:?}, steam user {:?})",
+                        documents.as_deref().map(Path::display),
+                        documents.as_deref().and_then(profiles::selected),
+                        places::steam_user().as_deref().map(Path::display)
+                    );
+                } else if stamped.is_some() {
+                    said_missing = false;
+                }
                 // The profile's options (its time zones) are saved apart from its saves.
                 let options = stamped.as_ref().and_then(|(_, path)| profile_config(path));
                 let options_written = options.as_deref().and_then(|file| std::fs::metadata(file).ok()?.modified().ok());
