@@ -1,4 +1,3 @@
-import { cabClock } from '../../../shared/host'
 import { formatGameTime, formatTripDistance, formatTripTime } from '../../../shared/format'
 import { formatDeadline } from '../../dashboard/destination'
 import { useLive } from '../../state/store'
@@ -27,7 +26,6 @@ export function TimetableApp() {
   const schedule = useLive((state) => state.schedule)
   const route = useLive((state) => state.route)
   const routeNext = useLive((state) => state.routeNext)
-  const shift = useLive((state) => state.clockShift)
   const mph = useLive((state) => state.mph)
 
   if (!coach || !telemetry) {
@@ -75,15 +73,15 @@ export function TimetableApp() {
       : leg
         ? (leftKm / cruising) * 60
         : telemetry.navigationTime / 60
-  // On time or not by the game's own clock. The SDK's `bus_job` has the stage only (the game keeps its verdict to
-  // itself), and the game counts a stop on time until its due time passes — an estimate can't answer it: the leg
-  // to Bastia is mostly ferry, and scaling its planned time by distance said "402 minutes late" where the game
-  // said on time (owner, 2026-12-06). So: past the due time is late, by how much; before it, on time.
+  // On time or not by the game's own clock: its due time against the arrival the routing gives. Both are in the
+  // game's minutes (`gameTime`), never the cab's clock — that one carries a Convoy session's offset and the time
+  // zone's shift, and on a session it read "arrive 17:55" against a due of 23:05, hours apart (owner, 2026-12-06).
   const now = telemetry.gameTime
   const due = leg?.due ?? (job && job.deliveryTime > 0 ? job.deliveryTime : null)
-  const diff = due !== null ? Math.max(0, Math.round(now) - due) : null
+  const etaGame = now + left
+  const diff = due !== null ? Math.round(etaGame) - due : null
   const remaining = formatTripDistance(leftKm * 1000, text.decimal, mph)
-  const eta = formatGameTime(Math.round(cabClock(telemetry, shift) + left))
+  const eta = formatGameTime(Math.round(etaGame))
   const arriveBy = due !== null ? formatDeadline(due, now, text.days) : '—'
   const target = leg
     ? leg.targetName || stopName(leg.target)
@@ -93,7 +91,17 @@ export function TimetableApp() {
   const from = leg ? [leg.sourceName || stopName(leg.source), leg.targetName || stopName(leg.target)] : []
 
   return (
-    <section className="app-panel tt-app" aria-label={text.apps.timetable}>
+    <section
+      className="app-panel tt-app"
+      aria-label={text.apps.timetable}
+      data-tt-now={Math.round(now)}
+      data-tt-due={due ?? -1}
+      data-tt-left={Math.round(left)}
+      data-tt-navkm={navKm === null ? -1 : Math.round(navKm)}
+      data-tt-routekm={routeKm === null ? -1 : Math.round(routeKm)}
+      data-tt-navtime={Math.round(telemetry.navigationTime)}
+      data-tt-speed={Math.round(telemetry.speed)}
+    >
       <header className="tt-head">
         <p className="tt-kicker">{words.stage(coach.currentStage + 1, coach.stageCount)}</p>
         <h2 className="tt-title">{target || text.apps.timetable}</h2>
@@ -122,14 +130,9 @@ export function TimetableApp() {
         </div>
       </div>
 
-      <p className={`tt-status ${diff === null ? 'unknown' : diff > 0 ? 'late' : diff < 0 ? 'early' : 'good'}`}>
-        {diff === null
-          ? words.noDeadline
-          : diff > 0
-            ? words.late(diff)
-            : diff < 0
-              ? words.early(-diff)
-              : words.onTime}
+      {/* The game's own words: it counts a stop on time until the due time is missed, never "early". */}
+      <p className={`tt-status ${diff === null ? 'unknown' : diff > 0 ? 'late' : 'good'}`}>
+        {diff === null ? words.noDeadline : diff > 0 ? words.late(diff) : words.onTime}
       </p>
 
       {/* The itinerary's legs: those behind in green, this one lit, the rest to come. */}
