@@ -16,6 +16,7 @@ export const strings: Strings = {
   then: '然后',
   arrive: '到达目的地',
   turns: {
+    straight: '直行',
     'slight-left': '稍向左转',
     left: '左转',
     'sharp-left': '向左急转',
@@ -461,6 +462,9 @@ export const strings: Strings = {
     vehicleBar: '车辆栏',
     vehicleBarFooter: 'WestPlay 旁边的卡车信息栏。关闭后，WestPlay 会占满整个屏幕。',
     textSize: '文字大小',
+    iconSize: '图标大小',
+    iconSizeAbout: '按当前车型的默认尺寸调整车机图标。换车后也会使用这个百分比。',
+    vehicleDefault: '车型默认',
     reduceTransparency: '降低透明度',
     brightness: '亮度',
     textSizeAbout: 'WestPlay 的 App 将调整为你在下方选择的阅读字号。',

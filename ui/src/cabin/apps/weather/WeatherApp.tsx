@@ -111,7 +111,7 @@ function Card({ icon, title, children }: { icon: ReactNode; title: string; child
 /** Our own small symbols for the cards' titles. */
 function ClockGlyph() {
   return (
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
       <circle cx="10" cy="10" r="7.5" />
       <path d="M10 5.5V10l3 2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
@@ -120,7 +120,7 @@ function ClockGlyph() {
 
 function DropGlyph() {
   return (
-    <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden>
       <path d="M10 2.2c-.3 0-.5.2-.7.5C7.6 5.3 4.5 9.4 4.5 12.3a5.5 5.5 0 0 0 11 0c0-2.9-3.1-7-4.8-9.6-.2-.3-.4-.5-.7-.5Z" />
     </svg>
   )

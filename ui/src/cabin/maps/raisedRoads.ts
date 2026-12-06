@@ -263,7 +263,7 @@ out vec4 colour;
 void main() { colour = vec4(u_colour, 1.0); }
 `
 
-/** Draws a single route arrow over the route and traffic, whether or not the map has raised road tiles. */
+/** The on-road turn arrow follows the route width at the current map zoom, including on maps without raised roads. */
 export function routeArrowLayer(map: maplibregl.Map, appearance: () => Appearance): (line: RaisedLine | null) => void {
   let line: RaisedLine | null = null
   let zoomForMesh: number | null = null

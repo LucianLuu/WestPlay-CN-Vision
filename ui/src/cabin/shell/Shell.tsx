@@ -6,6 +6,7 @@ import { usePreparedIcons } from '../state/looks'
 import { frameInsets, NO_INSETS, OEM_STRIPS } from '../state/oem'
 import { RETURN_BUTTON_SIZE, SIDEBAR_BUTTONS, returnButtonCentre } from '../state/screen'
 import { textScale } from '../state/textSize'
+import { iconScale } from '../state/iconSize'
 import { Player } from '../apps/youtube/Player'
 import { holeMask, onlyHole, usePageHole } from '../apps/safari/hole'
 import { useYouTube } from '../apps/youtube/youtube'
@@ -18,6 +19,7 @@ import { startLiquidGlass } from './liquidGlass'
 import { useSidebarPeek } from './sidebarPeek'
 import { VolumeHud } from './VolumeHud'
 import './transitions.css'
+import './iconSize.css'
 import './reduceTransparency.css'
 import { Wallpaper } from './Wallpaper'
 
@@ -48,7 +50,6 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
     '--oem-left': `${insets.left}px`,
     '--oem-bottom': `${insets.bottom}px`,
     '--ui-scale': profile.scale,
-    '--sidebar-icon-scale': profile.sidebarIcons ?? 1,
     '--sidebar-button-scale': profile.sidebarButtons ?? SIDEBAR_BUTTONS,
     // None: the stylesheet's own.
     '--screen-app-gap': px(profile.sidebarGaps?.apps),
@@ -72,9 +73,16 @@ export function Shell({ children, overlay, entering = false }: ShellProps) {
   // The apps' text size (state/textSize.ts), on <html> so menus portalled out of the apps and the screen
   // changes' snapshots take it too.
   const textSize = useCabin((state) => state.textSize)
+  const icons = iconScale(useCabin((state) => state.iconSize))
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--text-scale', String(textScale(textSize)))
   }, [textSize])
+  // Portalled controls and transition snapshots share the same preference as the cabin.
+  useLayoutEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty('--icon-scale', String(icons))
+    root.setProperty('--sidebar-icon-scale', String(icons * (profile.sidebarIcons ?? 1)))
+  }, [icons, profile.sidebarIcons])
   // Reduce Transparency (reduceTransparency.css), on <html> as well: every glass surface flat, those portalled out of
   // the apps and the screen changes' snapshots too.
   const reduceTransparency = useCabin((state) => state.reduceTransparency)

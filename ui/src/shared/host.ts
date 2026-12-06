@@ -1,5 +1,10 @@
 import type { CustomWallpaper, IconSet } from './customize'
 
+export const LANE_DIRECTIONS = ['left', 'straight', 'right', 'u-turn', 'keep-left', 'keep-right'] as const
+export type LaneDirection = (typeof LANE_DIRECTIONS)[number]
+/** Directions permitted from one of the game's recorded entrance lanes and whether it takes the route. */
+export type RouteLane = [directions: LaneDirection[], recommended: boolean]
+
 /**
  * Messages from the WestPlay host to the cabin page (WebView2 web messages). Mirrors the Rust side:
  * `westplay_shared::Telemetry`, `westplay_shared::TruckInfo`, the screen layout the game draws WestPlay on
@@ -223,13 +228,14 @@ export type HostMessage =
   /** The ways through the route's junctions (the junction's own lanes, from the game's files): each from
    * the node it starts at to the next, as `[x, z]` points; and the turns there, by the same node: the
    * turn (`right`, `exit-left`, `roundabout`…), its angle (degrees, right positive) and a roundabout's
-   * exit; and how far to the right of its way the route runs at its nodes on roads (metres: on the
+   * exit, and its entrance lanes when known, from left to right; and how far to the right of its way
+   * the route runs at its nodes on roads (metres: on the
    * carriageway it drives on, where a road is drawn as two), by node. */
   | {
       type: 'routePaths'
       id: number
       paths: [number, [number, number][]][]
-      maneuvers: [number, string, number, number | null][]
+      maneuvers: [node: number, turn: string, angle: number, exit: number | null, lanes?: RouteLane[]][]
       shifts: [number, number][]
       /** Each coach arrival's node index, parking position, and adjacent span (null at that node). */
       coachAnchors?: [number, [number, number], number | null][]

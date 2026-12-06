@@ -29,7 +29,7 @@ export function MapControls() {
         tabIndex={browsing ? 0 : -1}
         onClick={recentreLiveMap}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20.5 3.5 3.8 10.6c-.8.4-.7 1.6.2 1.8l6.6 1.1 1.1 6.6c.2.9 1.4 1 1.8.2Z" fill="currentColor" />
         </svg>
       </button>
@@ -106,7 +106,7 @@ function MapZoom() {
         aria-label={text.zoomIn}
         onClick={() => zoomLiveMap(1)}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 5v14M5 12h14" />
         </svg>
       </button>
@@ -118,7 +118,7 @@ function MapZoom() {
         aria-label={text.zoomOut}
         onClick={() => zoomLiveMap(-1)}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
+        <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 12h14" />
         </svg>
       </button>
@@ -143,7 +143,7 @@ function MapCompass({ label }: { label: string }) {
   return (
     <button type="button" className="map-compass glass" aria-label={label} onClick={northUpLiveMap}>
       <div ref={dial} className="map-compass-dial">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
+        <svg data-cabin-icon viewBox="0 0 44 44" aria-hidden="true">
           <path className="map-compass-north" d="M22 3.5 25.5 10h-7Z" />
           <text x="22" y="27.5" textAnchor="middle">
             N

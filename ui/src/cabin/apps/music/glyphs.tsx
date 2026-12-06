@@ -12,6 +12,7 @@ interface GlyphProps {
 function Glyph({ size, children }: GlyphProps & { children: ReactNode }) {
   return (
     <svg
+      data-cabin-icon
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -64,6 +65,7 @@ export function PreviousGlyph({ size }: GlyphProps) {
 function LineGlyph({ size, children }: GlyphProps & { children: ReactNode }) {
   return (
     <svg
+      data-cabin-icon
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -340,7 +342,7 @@ export function PlusGlyph({ size }: GlyphProps) {
 /** The player's volume: a speaker, its waves as loud as it is (none: muted). */
 export function SpeakerGlyph({ size, volume }: GlyphProps & { volume: number }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 24 24" width={size} height={size} aria-hidden>
       <path
         d="M3.5 9.4h3.2L11 5.6v12.8l-4.3-3.8H3.5Z"
         fill="currentColor"

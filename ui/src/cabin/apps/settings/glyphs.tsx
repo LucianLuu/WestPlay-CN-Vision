@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 
 function TileGlyph({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width="70%" height="70%" fill="#fff" aria-hidden>
+    <svg data-cabin-icon viewBox="0 0 24 24" width="70%" height="70%" fill="#fff" aria-hidden>
       {children}
     </svg>
   )
@@ -122,6 +122,7 @@ export function ClockGlyph() {
 export function ChevronGlyph({ back = false }: { back?: boolean }) {
   return (
     <svg
+      data-cabin-icon
       viewBox="0 0 12 20"
       width="12"
       height="20"
@@ -142,6 +143,7 @@ export function ChevronGlyph({ back = false }: { back?: boolean }) {
 export function CheckGlyph() {
   return (
     <svg
+      data-cabin-icon
       viewBox="0 0 24 24"
       width="20"
       height="20"
@@ -163,6 +165,7 @@ export function SunGlyph({ large = false }: { large?: boolean }) {
   const [core, from, to] = large ? [5, 8.5, 11.5] : [4, 7, 8.5]
   return (
     <svg
+      data-cabin-icon
       viewBox="-12 -12 24 24"
       width={size}
       height={size}

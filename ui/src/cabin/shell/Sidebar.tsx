@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { formatGameTime } from '../../shared/format'
 import { useAppIcon, useClockStyle, useScreenProfile } from '../state/hooks'
 import { type AppId, APPS } from '../state/apps'
@@ -17,15 +18,41 @@ export function Sidebar() {
   const route = useCabin((state) => state.navigation.route)
   const homeTarget = useCabin((state) => homeButtonTarget(state.navigation))
   const gameTime = useLive((state) => (state.telemetry ? cabClock(state.telemetry, state.clockShift) : null))
-  // Four at most (owner 2026-11-10: five pushed the sidebar's own controls off the screen in some trucks,
-  // the room a truck's screen has being what it is). A layout may ask for fewer still.
-  const apps = sidebarApps(recents, Math.min(useScreenProfile().recents ?? 4, 4))
+  const profile = useScreenProfile()
+  const [room, setRoom] = useState(0)
+  const apps = sidebarApps(recents, room)
   const clock = useClockStyle(false)
   const tablet = useLive((state) => state.screenLayout === 'tablet')
+  const sidebar = useRef<HTMLElement>(null)
+
+  useLayoutEffect(() => {
+    const bar = sidebar.current
+    if (!bar) return
+    const status = bar.querySelector<HTMLElement>('.status')!
+    const actions = bar.querySelector<HTMLElement>('.sidebar-actions')!
+    const recent = bar.querySelector<HTMLElement>('.recent')!
+    const measure = () => {
+      // Fractional layout pixels keep the count independent of the vehicle zoom and screen transitions.
+      const statusStyle = getComputedStyle(status)
+      const actionsStyle = getComputedStyle(actions)
+      const recentStyle = getComputedStyle(recent)
+      const top = parseFloat(statusStyle.height) + parseFloat(statusStyle.marginTop)
+      const bottom = parseFloat(actionsStyle.height) + parseFloat(actionsStyle.marginBottom)
+      const available = parseFloat(getComputedStyle(bar).height) - top - bottom
+      const gap = parseFloat(recentStyle.rowGap)
+      const icon = parseFloat(recentStyle.width)
+      // Each app needs an icon and a gap, plus one more gap at the other end of the group.
+      if (icon > 0) setRoom(Math.max(0, Math.floor((available - gap) / (icon + gap))))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const element of [bar, status, actions, recent]) observer.observe(element)
+    return () => observer.disconnect()
+  }, [profile])
 
   return (
     // Its own transition name: it stays put while screens change (shell/transitions.css).
-    <aside className="sidebar glass lg-system" style={{ viewTransitionName: 'sidebar' }}>
+    <aside ref={sidebar} className="sidebar glass lg-system" style={{ viewTransitionName: 'sidebar' }}>
       <div className="status">
         <div className="time">{gameTime === null ? '--:--' : formatGameTime(gameTime, clock)}</div>
         {/* Placeholder until the phone remote (planned) reports the real phone. */}

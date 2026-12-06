@@ -316,6 +316,7 @@ function Bars({ playing }: { playing: boolean }) {
 function Glyph({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   return (
     <svg
+      data-cabin-icon
       className="pl-glyph"
       viewBox="0 0 24 24"
       fill={fill ? 'currentColor' : 'none'}

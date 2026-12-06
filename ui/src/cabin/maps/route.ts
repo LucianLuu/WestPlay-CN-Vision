@@ -99,7 +99,20 @@ export function routeSpans(
   paths: ReadonlyMap<number, Point[]> = new Map(),
   shifts: ReadonlyMap<number, number> = new Map(),
 ): Spans {
-  const along = nodes.map((node, i) => {
+  return [...routeSection(nodes, paths, shifts, 0, nodes.length - 1)]
+}
+
+/** The drawn spans from one route node to another, in order, without building the rest of the route. */
+export function* routeSection(
+  nodes: readonly RouteNode[],
+  paths: ReadonlyMap<number, Point[]>,
+  shifts: ReadonlyMap<number, number>,
+  first: number,
+  last: number,
+): IterableIterator<Point[]> {
+  if (first < 0 || last >= nodes.length || first >= last) return
+  const along = (i: number) => {
+    const node = nodes[i]
     const before = nodes[i - 1]?.position
     const after = nodes[i + 1]?.position
     const travel = add(
@@ -107,14 +120,20 @@ export function routeSpans(
       after ? unit(sub(after, node.position)) : [0, 0],
     )
     return dot(node.forward, travel) < 0 ? scale(node.forward, -1) : node.forward
-  })
-  return nodes.slice(1).map((node, i) => {
+  }
+  let leaving = along(first)
+  for (let i = first; i < last; i++) {
     const path = paths.get(i)
-    if (path) return path
-    const curve = roadCurve(nodes[i].position, along[i], node.position, along[i + 1])
-    const [from, to] = [shifts.get(i) ?? 0, shifts.get(i + 1) ?? 0]
-    return from === 0 && to === 0 ? curve : offsetLine(curve, from, to)
-  })
+    const arriving = along(i + 1)
+    if (path) {
+      yield path
+    } else {
+      const curve = roadCurve(nodes[i].position, leaving, nodes[i + 1].position, arriving)
+      const [from, to] = [shifts.get(i) ?? 0, shifts.get(i + 1) ?? 0]
+      yield from === 0 && to === 0 ? curve : offsetLine(curve, from, to)
+    }
+    leaving = arriving
+  }
 }
 
 /** `points` moved to the right of the way they run (x east, z south), `from` metres at the first easing to

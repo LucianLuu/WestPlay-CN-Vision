@@ -581,7 +581,7 @@ function answerText(answer: RouteAnswer, text: Strings): string {
 
 function BackGlyph() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    <svg data-cabin-icon viewBox="0 0 24 24" aria-hidden="true">
       <path d="M15 5 8 12l7 7" />
     </svg>
   )

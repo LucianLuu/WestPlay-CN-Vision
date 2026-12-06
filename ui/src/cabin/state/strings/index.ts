@@ -454,6 +454,9 @@ export interface Strings {
     vehicleBar: string
     vehicleBarFooter: string
     textSize: string
+    iconSize: string
+    iconSizeAbout: string
+    vehicleDefault: string
     /** Every glass surface flat and solid (iOS's Accessibility one). */
     reduceTransparency: string
     brightness: string

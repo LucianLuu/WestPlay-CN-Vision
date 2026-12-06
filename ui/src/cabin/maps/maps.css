@@ -184,11 +184,11 @@
 .map-waypoint {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: calc(44px * var(--icon-scale, 1));
+  height: calc(44px * var(--icon-scale, 1));
   border-radius: 50%;
   color: #fff;
-  border: 4px solid #fff;
+  border: calc(4px * var(--icon-scale, 1)) solid #fff;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
 }
 
@@ -197,8 +197,8 @@
 }
 
 .map-destination svg {
-  width: 22px;
-  height: 22px;
+  width: calc(22px * var(--icon-scale, 1));
+  height: calc(22px * var(--icon-scale, 1));
 }
 
 .map-waypoint {
@@ -216,16 +216,16 @@
 }
 
 .map-waypoint::before {
-  top: 7px;
-  width: 9px;
-  height: 9px;
+  top: calc(7px * var(--icon-scale, 1));
+  width: calc(9px * var(--icon-scale, 1));
+  height: calc(9px * var(--icon-scale, 1));
   border-radius: 50%;
 }
 
 .map-waypoint::after {
-  top: 18px;
-  width: 2px;
-  height: 11px;
+  top: calc(18px * var(--icon-scale, 1));
+  width: calc(2px * var(--icon-scale, 1));
+  height: calc(11px * var(--icon-scale, 1));
   border-radius: 1px;
 }
 
@@ -239,7 +239,13 @@
   --glass: rgb(10 112 235 / 0.78);
   --lg-rim-shade: 0;
   color: #fff;
+  zoom: var(--icon-scale, 1);
   animation: guidance-open var(--motion-spring-duration) var(--motion-ease) both;
+}
+
+/* The card owns the scale of its arrows and lane cells. Labels use the player's text size. */
+.guidance-copy {
+  zoom: calc(1 / var(--icon-scale, 1));
 }
 
 .guidance.closing {
@@ -348,16 +354,148 @@
 }
 
 /* In the Maps app: a banner over the map's top left. */
+.maps-app {
+  container-type: inline-size;
+}
+
+.maps-app .map-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  /* The 7-inch map already uses the entire top row at the default size. */
+  column-gap: clamp(0px, 100cqw - 640px, 14px);
+  padding: 22px;
+}
+
 .guidance-banner {
-  position: absolute;
-  left: 22px;
-  top: 22px;
-  max-width: min(520px, 56%);
-  padding: 18px 26px;
+  grid-area: 1 / 1;
+  place-self: start;
+  /* Keep the map visible even when the card's own zoom enlarges its contents. */
+  --banner-max-width: min(100%, 40cqw / var(--icon-scale, 1));
+  max-width: min(520px, var(--banner-max-width));
+  max-height: 100%;
+  overflow-y: auto;
+  /* A narrow map needs room for full-size text on a small card and for lane cells on a large one. */
+  --banner-spacing: clamp(0px, min(12cqw * var(--icon-scale, 1), 12cqw / var(--icon-scale, 1)) - 48px, 22px);
+  padding: 18px calc(4px + var(--banner-spacing));
   border-radius: 30px;
   display: flex;
   flex-direction: column;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.guidance-banner.guidance-has-lanes {
+  min-inline-size: min(324px, var(--banner-max-width));
+  padding-block: clamp(4px, var(--banner-spacing), 18px);
+}
+
+.guidance-banner > .lane-strip,
+.guidance-banner > .guidance-then-slot {
+  /* The lane SVGs and the next turn fit the banner; only the main instruction sets its intrinsic width. */
+  contain: inline-size;
+}
+
+.guidance-banner .guidance-step .guidance-copy {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.guidance-banner .guidance-step {
+  gap: clamp(3px, var(--banner-spacing), 18px);
+}
+
+/* Keep every row reachable when a long instruction and large text share a small screen. */
+.guidance-banner > * {
+  flex-shrink: 0;
+}
+
+.guidance-banner > .lane-strip {
+  margin-top: clamp(4px, var(--banner-spacing), 12px);
+}
+
+.lane-strip {
+  display: grid;
+  grid-template-columns: repeat(var(--lane-count), minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 13px;
+  background: rgb(10 49 115 / 0.34);
+  margin-top: 12px;
+}
+
+.lane-strip-lane {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 43px;
+  border-radius: 8px;
+  color: #afd0f5;
+}
+
+.lane-strip-lane:not(.recommended) + .lane-strip-lane:not(.recommended)::before {
+  content: '';
+  position: absolute;
+  inset-block: 12px;
+  inset-inline-start: -2px;
+  width: 1px;
+  background: rgb(214 236 255 / 0.16);
+}
+
+.lane-strip-lane.recommended {
+  color: #174f9a;
+  background: #eaf5ff;
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.65);
+}
+
+/* Each square arrow fits its lane in the guidance card, including the smaller next-turn row. */
+.lane-strip-lane svg {
+  display: block;
+  width: min(34px, 96%);
+  height: auto;
+}
+
+.guidance-has-lanes .guidance-then {
+  padding-top: clamp(3px, var(--banner-spacing, 7px), 7px);
+  margin-top: clamp(3px, var(--banner-spacing, 9px), 9px);
+  gap: 9px;
+  color: #edf6ff;
+  font-size: calc(20px * var(--text-scale, 1));
+  line-height: 1.15;
+}
+
+.guidance-has-lanes .guidance-then > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.guidance-has-lanes .guidance-then .maneuver-glyph {
+  width: 25px;
+  height: 25px;
+}
+
+.guidance-has-lanes .guidance-then .lane-strip-mini {
+  flex: 0 1 calc(var(--lane-count) * 28px + 6px);
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.guidance-has-lanes .lane-strip-mini .lane-strip-lane {
+  min-height: 24px;
+  border-radius: 5px;
+}
+
+.guidance-has-lanes .lane-strip-mini .lane-strip-lane svg {
+  width: min(19px, 94%);
+}
+
+.guidance-has-lanes .lane-strip-mini .lane-strip-lane::before {
+  inset-block: 6px;
+  inset-inline-start: -1px;
 }
 
 /* Search (MapSearch.tsx): a round button over the map's top left, opening the search panel there. Dark glass
@@ -391,9 +529,8 @@
 /* The 2D/3D control (MapControls.tsx's MapMode): the map's top right, as Apple Maps has it. While a route is
    guided the search button has that corner, and the control steps left of it. */
 .map-tile .map-mode {
-  position: absolute;
-  top: 22px;
-  right: 22px;
+  grid-area: 1 / 2;
+  place-self: start end;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -409,7 +546,7 @@
 }
 
 .map-tile:has(.map-search-button.guided) .map-mode {
-  right: 100px;
+  margin-right: 78px;
 }
 
 .map-mode button {

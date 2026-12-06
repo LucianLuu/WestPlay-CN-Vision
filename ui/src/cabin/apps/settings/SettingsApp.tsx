@@ -22,6 +22,7 @@ import { timeframeName } from '../safari/SafariApp'
 import { DASHBOARD_WIDGETS, type DashboardWidget, useCabin, useLive } from '../../state/store'
 import { useText } from '../../state/text'
 import { TEXT_SIZES } from '../../state/textSize'
+import { DEFAULT_ICON_SIZE, ICON_PERCENTAGES } from '../../state/iconSize'
 import { AppearanceGlyph, CheckGlyph, ChevronGlyph, ClockGlyph, DashboardGlyph, DisplayGlyph, MapGlyph, NowPlayingGlyph, SoundGlyph, SunGlyph, WallpaperGlyph } from './glyphs'
 import { type SettingsPage, useSettings } from './settings'
 import './settings.css'
@@ -32,7 +33,7 @@ import { cabClock, EQUALIZER_BANDS, EQUALIZER_MOST, type Equalizer, isInHost, po
  * and pill switches, in Apple's colours (shell/apple.css). Only the player's own CarPlay choices live here;
  * WestPlay's management (the cab's sound, the companion's options) belongs to the companion window.
  *
- * Appearance (with Text Size), Wallpaper, the Dashboard's widgets, Now Playing's album art, the Equalizer, and the
+ * Appearance (including text and icon sizes), Wallpaper, the Dashboard's widgets, Now Playing's album art, the Equalizer, and the
  * clock's 24-hour time.
  */
 export function SettingsApp() {
@@ -72,6 +73,8 @@ function PageContent({ page }: { page: SettingsPage }) {
       return <EqualizerPage />
     case 'textSize':
       return <TextSizePage />
+    case 'iconSize':
+      return <IconSizePage />
     case 'dateTime':
       return <DateTimePage />
     case 'safari':
@@ -314,6 +317,7 @@ function AppearancePage() {
       </Group>
       <Group>
         <NavRow label={text.settings.textSize} onOpen={() => open('textSize')} />
+        <NavRow label={text.settings.iconSize} onOpen={() => open('iconSize')} />
         <SwitchRow
           label={text.settings.reduceTransparency}
           on={reduceTransparency || performance}
@@ -395,26 +399,72 @@ function BrightnessSlider() {
  */
 function TextSizePage() {
   const text = useText()
+  const step = useCabin((state) => state.textSize)
+  const setStep = useCabin((state) => state.setTextSize)
   return (
     <Page title={text.settings.textSize}>
       <p className="text-size-about">{text.settings.textSizeAbout}</p>
       <Group>
-        <TextSizeSlider />
+        <SizeSlider
+          label={text.settings.textSize}
+          steps={TEXT_SIZES.length}
+          step={step}
+          setStep={setStep}
+          small={<span className="text-size-a small">A</span>}
+          large={<span className="text-size-a large">A</span>}
+        />
       </Group>
     </Page>
   )
 }
 
-/** The slider: a line with a tick at each step and the thumb on the one chosen. Dragged, the thumb follows the
- * finger and the size changes at each step it passes; let go, it settles on the step. */
-function TextSizeSlider() {
-  const text = useText()
-  const step = useCabin((state) => state.textSize)
-  const setStep = useCabin((state) => state.setTextSize)
+function IconSizePage() {
+  const { settings } = useText()
+  const mapIcon = useAppIcon('maps')
+  const step = useCabin((state) => state.iconSize)
+  const setStep = useCabin((state) => state.setIconSize)
+  const percent = `${ICON_PERCENTAGES[step]}%`
+  const vehicleDefault = `100% · ${settings.vehicleDefault}`
+  return (
+    <Page title={settings.iconSize}>
+      <p className="text-size-about">{settings.iconSizeAbout}</p>
+      <div className="icon-size-preview">
+        <img src={mapIcon} alt="" />
+        <output className="icon-size-value">{percent}</output>
+      </div>
+      <Group>
+        <SizeSlider
+          label={settings.iconSize}
+          steps={ICON_PERCENTAGES.length}
+          step={step}
+          setStep={setStep}
+          valueText={step === DEFAULT_ICON_SIZE ? vehicleDefault : percent}
+          middleLabel={vehicleDefault}
+          small={`${ICON_PERCENTAGES[0]}%`}
+          large={`${ICON_PERCENTAGES[ICON_PERCENTAGES.length - 1]}%`}
+        />
+      </Group>
+    </Page>
+  )
+}
+
+interface SizeSliderProps {
+  label: string
+  steps: number
+  step: number
+  setStep: (step: number) => void
+  valueText?: string
+  middleLabel?: string
+  small: ReactNode
+  large: ReactNode
+}
+
+/** While dragging, the thumb follows the pointer continuously and the preference follows its nearest tick. */
+function SizeSlider({ label, steps, step, setStep, valueText, small, large, middleLabel }: SizeSliderProps) {
   const track = useRef<HTMLDivElement>(null)
   // Where along the track the finger is while it drags (0 to 1), `null` otherwise.
   const [held, setHeld] = useState<number | null>(null)
-  const last = TEXT_SIZES.length - 1
+  const last = steps - 1
   const follow = (event: PointerEvent) => {
     const box = track.current?.getBoundingClientRect()
     if (!box || box.width === 0) return
@@ -425,36 +475,50 @@ function TextSizeSlider() {
   }
   const at = (index: number) => `${(index / last) * 100}%`
   return (
-    <div className="text-size-row">
-      <span className="text-size-a small" aria-hidden>
-        A
-      </span>
+    <div className={middleLabel ? 'text-size-row with-caption' : 'text-size-row'}>
+      <span aria-hidden>{small}</span>
       <div
         ref={track}
         className={held === null ? 'text-size-track' : 'text-size-track dragging'}
         data-own-drag
         role="slider"
-        aria-label={text.settings.textSize}
+        tabIndex={0}
+        aria-label={label}
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={step}
+        aria-valuetext={valueText}
+        onKeyDown={(event) => {
+          const next: Partial<Record<string, number>> = {
+            ArrowLeft: step - 1, ArrowDown: step - 1, ArrowRight: step + 1, ArrowUp: step + 1, Home: 0, End: last,
+          }
+          const target = next[event.key]
+          if (target === undefined) return
+          event.preventDefault()
+          setStep(Math.max(0, Math.min(last, target)))
+        }}
         onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return
           event.currentTarget.setPointerCapture(event.pointerId)
           follow(event)
         }}
-        onPointerMove={(event) => held !== null && follow(event)}
-        onPointerUp={() => setHeld(null)}
+        onPointerMove={(event) => event.currentTarget.hasPointerCapture(event.pointerId) && follow(event)}
+        onPointerUp={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+          follow(event)
+          setHeld(null)
+        }}
         onPointerCancel={() => setHeld(null)}
+        onLostPointerCapture={() => setHeld(null)}
       >
         <span className="text-size-line" />
-        {TEXT_SIZES.map((_, index) => (
+        {Array.from({ length: steps }, (_, index) => (
           <span key={index} className="text-size-tick" style={{ left: at(index) }} />
         ))}
         <span className="text-size-thumb" style={{ left: held === null ? at(step) : `${held * 100}%` }} />
+        {middleLabel && <span className="icon-size-default" aria-hidden>{middleLabel}</span>}
       </div>
-      <span className="text-size-a large" aria-hidden>
-        A
-      </span>
+      <span aria-hidden>{large}</span>
     </div>
   )
 }

@@ -4,11 +4,12 @@ import type {
   GeoJSONSourceSpecification,
   LayerSpecification,
   LightSpecification,
+  Map as MapLibreMap,
   StyleSpecification,
 } from 'maplibre-gl'
 import type { Appearance } from '../state/appearance'
 import type { MapData } from './mapData'
-import { NO_ENTRY_ICON, PLACE_ICON_PREFIX, PLACE_ICON_SIZE, SHADOW_ROOM } from './placeIcons'
+import { NO_ENTRY_ICON, PLACE_ICON_PREFIX, placeBadgeCentre } from './placeIcons'
 import { pixelsPerMetre } from './projection'
 
 /**
@@ -687,7 +688,7 @@ function placeLayer(id: string, image: ExpressionSpecification): LayerSpecificat
       'icon-image': image,
       // The badge on the place, its name to the right.
       'icon-anchor': 'left',
-      'icon-offset': [-(SHADOW_ROOM + PLACE_ICON_SIZE / 2), 0],
+      'icon-offset': [-placeBadgeCentre(1), 0],
       'icon-size': ['interpolate', ['linear'], ['zoom'], TRANSIT_MIN_ZOOM, 0.7, PLACE_MIN_ZOOM, 0.8, 15, 1],
       'icon-padding': 6,
       'icon-pitch-alignment': 'viewport',
@@ -755,19 +756,19 @@ function trafficLayers(): LayerSpecification[] {
 
 /** The other players' trucks: small dots in Apple's blue with a white edge, see-through so they hide nothing
  * under them (owner 2026-10-21), the same on either appearance, under the road numbers and places. */
-function playerLayers(): LayerSpecification[] {
+function playerLayers(scale = 1): LayerSpecification[] {
   return [
     {
       id: 'players',
       type: 'circle',
       source: PLAYERS_SOURCE,
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 13, 4, 16, 6, 18, 9],
+        'circle-radius': playerRadius(scale),
         'circle-color': '#0a84ff',
         'circle-opacity': 0.7,
         'circle-stroke-color': '#ffffff',
         'circle-stroke-opacity': 0.7,
-        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 9, 1, 16, 2],
+        'circle-stroke-width': playerStroke(scale),
       },
     },
   ]
@@ -868,7 +869,7 @@ function signLayer(): LayerSpecification {
     minzoom: SIGN_MIN_ZOOM,
     layout: {
       'icon-image': ['concat', `${SIGN_SPRITE}:`, ['get', 'sign']],
-      'icon-size': ['interpolate', ['linear'], ['zoom'], SIGN_MIN_ZOOM, 0.9, 15, 1.25],
+      'icon-size': roadSignSize(1),
       'icon-padding': 3,
       'icon-pitch-alignment': 'viewport',
       'icon-rotation-alignment': 'viewport',
@@ -893,7 +894,7 @@ function noEntryLayer(): LayerSpecification {
     minzoom: NO_ENTRY_MIN_ZOOM,
     layout: {
       'icon-image': NO_ENTRY_ICON,
-      'icon-size': ['interpolate', ['linear'], ['zoom'], NO_ENTRY_MIN_ZOOM, 0.6, 18, 0.85],
+      'icon-size': noEntrySize(1),
       'icon-padding': 2,
       'icon-pitch-alignment': 'viewport',
       'icon-rotation-alignment': 'viewport',
@@ -906,6 +907,26 @@ function noEntryLayer(): LayerSpecification {
 const PLACE_MIN_ZOOM = 12
 const COMPANY_MIN_ZOOM = 13
 const TRANSIT_MIN_ZOOM = 10
+
+const roadSignSize = (scale: number): ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], SIGN_MIN_ZOOM, 0.9 * scale, 15, 1.25 * scale]
+const noEntrySize = (scale: number): ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], NO_ENTRY_MIN_ZOOM, 0.6 * scale, 18, 0.85 * scale]
+const playerRadius = (scale: number): ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], 9, 2.5 * scale, 13, 4 * scale, 16, 6 * scale, 18, 9 * scale]
+const playerStroke = (scale: number): ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], 9, scale, 16, 2 * scale]
+
+/** Update the screen-space symbols of a loaded map. The place images contain text as well as a badge. */
+export function sizeMapSymbols(map: Pick<MapLibreMap, 'setLayoutProperty' | 'setPaintProperty'>, scale: number) {
+  for (const layer of ['places', 'places-badges']) {
+    map.setLayoutProperty(layer, 'icon-offset', [-placeBadgeCentre(scale), 0])
+  }
+  map.setLayoutProperty('road-signs', 'icon-size', roadSignSize(scale))
+  map.setLayoutProperty(NO_ENTRY_LAYER, 'icon-size', noEntrySize(scale))
+  map.setPaintProperty('players', 'circle-radius', playerRadius(scale))
+  map.setPaintProperty('players', 'circle-stroke-width', playerStroke(scale))
+}
 
 /** The map's style, drawing `data`'s tiles (`null`: no source, for reading paint properties alone, of a map with
  * `surfaces` or not). */
@@ -997,7 +1018,7 @@ export function mapStyle(appearance: Appearance, data: MapData | null, surfaces 
 }
 
 /** Every paint property of the style for `appearance`, to restyle a live map (at once, see TRANSITION). */
-export function paintFor(appearance: Appearance, surfaces = true): { layer: string; property: string; value: unknown }[] {
+export function paintFor(appearance: Appearance, surfaces = true, iconScale = 1): { layer: string; property: string; value: unknown }[] {
   // With the layers only a map with its data has (the routes offered, traffic, players), too: they'd keep
   // the appearance the map was made in otherwise (owner 2026-10-21: the other routes offered stayed dark
   // in light mode).
@@ -1007,7 +1028,7 @@ export function paintFor(appearance: Appearance, surfaces = true): { layer: stri
     ...(surfaces ? Array.from({ length: ROAD_LEVELS }, (_, level) => surfaceLayers(palette, level)).flat() : []),
     ...offeredLayers(palette),
     ...trafficLayers(),
-    ...playerLayers(),
+    ...playerLayers(iconScale),
   ]
   return layers.flatMap((layer) =>
     Object.entries(('paint' in layer ? layer.paint : undefined) ?? {}).map(([property, value]) => ({

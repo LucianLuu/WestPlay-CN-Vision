@@ -8,6 +8,7 @@ import type { Telemetry } from '../../shared/host'
 import type { Appearance } from '../state/appearance'
 import { type LiveState, useCabin, useLive } from '../state/store'
 import { textScale } from '../state/textSize'
+import { iconScale } from '../state/iconSize'
 import {
   AUTO_RECENTRE_MS,
   bearingOf,
@@ -66,6 +67,7 @@ import {
   PLAYERS_SOURCE,
   paintFor,
   placeImagesFor,
+  sizeMapSymbols,
   ROUTE_FUTURE_SOURCE,
   ROUTE_HEAD_SOURCE,
   ROUTE_SOURCE,
@@ -109,13 +111,8 @@ const LABEL_SIZE = 26
 const LABEL_SECOND_SIZE = 20
 const LABEL_HALO = 4
 const LABEL_GAP = 16
-/** How much the player's text size scales the map's names (state/textSize.ts). */
-const nameScale = () => textScale(useCabin.getState().textSize)
-/** How long the text size stays put before the map's names follow it, ms. */
-const TEXT_SIZE_SETTLE_MS = 350
-/** Stops the map following the text size (the map's own, let go of when this module is replaced in
- * development: the store outlives it). */
-let stopTextSize: (() => void) | undefined
+/** Rebuild symbol images once after a drag across several size steps. */
+const SIZE_SETTLE_MS = 350
 /** Zoom levels per wheel notch (120 units). */
 const WHEEL_ZOOM = 0.5
 const MIN_ZOOM = 9
@@ -127,6 +124,7 @@ type Mode = 'follow' | 'browse' | 'return'
 
 interface LiveMap {
   data: MapData
+  sizes: { icons: number; names: number }
   map: maplibregl.Map
   /** The map's own container, moved into whichever screen shows it. */
   element: HTMLDivElement
@@ -270,6 +268,8 @@ function collectSamples() {
 }
 
 function create(data: MapData, appearance: Appearance): LiveMap {
+  const settings = useCabin.getState()
+  const sizes = { icons: iconScale(settings.iconSize), names: textScale(settings.textSize) }
   const element = document.createElement('div')
   element.className = 'road-map'
   const map = new maplibregl.Map({
@@ -306,7 +306,7 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     .sort((a, b) => b.population - a.population)
     .map((label) => ({ label, ...labelLines(label.name, label.localized) }))
   const measured = ({ first, second }: { first: string; second: string | null }) => {
-    const [size, secondSize] = [LABEL_SIZE * nameScale(), LABEL_SECOND_SIZE * nameScale()]
+    const [size, secondSize] = [LABEL_SIZE * sizes.names, LABEL_SECOND_SIZE * sizes.names]
     return {
       width: Math.max(textWidth(first, size), second ? textWidth(second, secondSize) : 0) + LABEL_HALO * 2,
       height: (size + (second ? secondSize : 0)) * 1.2 + LABEL_HALO * 2,
@@ -353,6 +353,7 @@ function create(data: MapData, appearance: Appearance): LiveMap {
   meshes?.setShown(useCabin.getState().mapBuildings)
   const created: LiveMap = {
     data,
+    sizes,
     map,
     element,
     raised,
@@ -404,34 +405,50 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     }
     const icon = parsePlaceIcon(id)
     if (!icon || map.hasImage(id)) return
-    map.addImage(id, drawPlaceIcon(icon.kind, icon.name, created.painted, pixelRatio, fontFamily, nameScale()), {
+    map.addImage(id, drawPlaceIcon(icon.kind, icon.name, created.painted, pixelRatio, fontFamily, sizes.names, sizes.icons), {
       pixelRatio,
     })
   })
-  document.fonts.ready.then(() => redrawPlaceIcons(created)).catch(() => {})
-  // The player's text size changed: once it has settled (a drag along the slider passes several), the names
-  // measured again for where they fit, and the places' images let go of. Drawn anew at the new size only as the
-  // tiles laid out again ask for them (styleimagemissing, above): the map keeps every place it has shown, and
-  // drawing them all again (some 2 ms each) held the cab up for a second at each step.
+  let styleReady = false
+  void document.fonts.ready.then(() => {
+    if (styleReady) invalidatePlaceIcons(map, false)
+  })
   let resized: ReturnType<typeof setTimeout> | undefined
-  stopTextSize?.()
-  stopTextSize = useCabin.subscribe((state, before) => {
+  const unsubscribe = useCabin.subscribe((state, before) => {
     if (state.mapBuildings !== before.mapBuildings) {
       showBuildings(map)
       meshes?.setShown(state.mapBuildings)
     }
     if (state.mapRoads !== before.mapRoads) raised?.setShown(state.mapRoads)
-    if (state.textSize === before.textSize) return
+    if (state.textSize === before.textSize && state.iconSize === before.iconSize) return
     clearTimeout(resized)
     resized = setTimeout(() => {
-      lines.forEach((line, index) => Object.assign(labels[index], measured(line)))
-      created.labelsPlacedFor = null
-      for (const id of map.listImages()) {
-        if (parsePlaceIcon(id)?.name) map.removeImage(id)
+      const icons = iconScale(state.iconSize)
+      const names = textScale(state.textSize)
+      const iconsChanged = icons !== sizes.icons
+      if (!iconsChanged && names === sizes.names) return
+      if (names !== sizes.names) {
+        sizes.names = names
+        lines.forEach((line, index) => Object.assign(labels[index], measured(line)))
+        created.labelsPlacedFor = null
       }
-    }, TEXT_SIZE_SETTLE_MS)
+      sizes.icons = icons
+      if (styleReady) {
+        if (iconsChanged) sizeMapSymbols(map, icons)
+        invalidatePlaceIcons(map, iconsChanged)
+      }
+    }, SIZE_SETTLE_MS)
   })
-  map.once('style.load', () => showBuildings(map))
+  map.once('style.load', () => {
+    styleReady = true
+    if (sizes.icons !== 1) sizeMapSymbols(map, sizes.icons)
+    showBuildings(map)
+  })
+  map.once('remove', () => {
+    styleReady = false
+    unsubscribe()
+    clearTimeout(resized)
+  })
   listen(created)
   restoreView(created)
   return created
@@ -571,12 +588,12 @@ function setInteractive(target: LiveMap, interactive: boolean) {
 function syncAppearance(target: LiveMap) {
   if (target.painted === target.wanted) return
   try {
-    for (const { layer, property, value } of paintFor(target.wanted, Boolean(target.map.getSource(SURFACE_SOURCE)))) {
+    for (const { layer, property, value } of paintFor(target.wanted, Boolean(target.map.getSource(SURFACE_SOURCE)), target.sizes.icons)) {
       target.map.setPaintProperty(layer, property, value)
     }
     target.painted = target.wanted
     // Names' colours follow the appearance.
-    redrawPlaceIcons(target)
+    invalidatePlaceIcons(target.map, true)
   } catch {
     // The style is still loading.
   }
@@ -725,15 +742,11 @@ export function showTraffic(stretches: readonly TrafficStretch[]) {
   })
 }
 
-/** Draws the place icons the map has again, for its appearance (names' colours) and type. */
-function redrawPlaceIcons({ map, painted }: LiveMap) {
-  const pixelRatio = window.devicePixelRatio || 1
-  const fontFamily = getComputedStyle(document.body).fontFamily
+/** A new size can change the atlas dimensions. Visible tiles request their images again on demand. */
+function invalidatePlaceIcons(map: maplibregl.Map, includeBare: boolean) {
   for (const id of map.listImages()) {
     const icon = parsePlaceIcon(id)
-    if (icon?.name) {
-      map.updateImage(id, drawPlaceIcon(icon.kind, icon.name, painted, pixelRatio, fontFamily, nameScale()))
-    }
+    if (icon && (includeBare || icon.name)) map.removeImage(id)
   }
 }
 
@@ -1417,7 +1430,6 @@ function moveCamera(
 // doesn't land on top.
 import.meta.hot?.dispose(() => {
   if (frame !== null) cancelAnimationFrame(frame)
-  stopTextSize?.()
   live?.element.remove()
   live?.map.remove()
 })
