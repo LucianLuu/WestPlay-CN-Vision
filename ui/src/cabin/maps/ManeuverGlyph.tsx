@@ -45,6 +45,37 @@ function arrow(from: [number, number], to: [number, number], opacity = 1) {
   )
 }
 
+/** The ring, its approach and the chosen exit, drawn inside a 48-unit square.
+ * Lane icons mark the exit only on lanes that can reach it. The maneuver icon also traces the path around the ring. */
+export function RoundaboutGlyph({ angle, showCirculation = false }: { angle?: number; showCirculation?: boolean }) {
+  const [cx, cy, r] = [24, 23, 8.5]
+  const ring = <circle cx={cx} cy={cy} r={r} opacity={showCirculation ? FAINT : undefined} />
+  const entry = `M${cx} 44V${cy + r}`
+  if (angle === undefined) {
+    return (
+      <>
+        {ring}
+        <path d={entry} />
+      </>
+    )
+  }
+  // A way out nearly back where it came from is drawn well clear of the way in.
+  const out = angle > 145 || angle < -145 ? -145 : angle
+  const [dx, dy] = along(out)
+  const exitAt: [number, number] = [cx + r * dx, cy + r * dy]
+  const large = out < 0 ? 1 : 0
+  const approach = showCirculation ? `${entry} A${r} ${r} 0 ${large} 0 ${exitAt[0]} ${exitAt[1]}` : entry
+  const room = (from: number, d: number) => (d > 0 ? (EDGE_FAR - from) / d : d < 0 ? (EDGE_NEAR - from) / d : Infinity)
+  const arm = Math.min(11, room(exitAt[0], dx) - ARROW_TIP, room(exitAt[1], dy) - ARROW_TIP)
+  return (
+    <>
+      {ring}
+      <path d={approach} />
+      {arrow(exitAt, [exitAt[0] + dx * arm, exitAt[1] + dy * arm])}
+    </>
+  )
+}
+
 function glyph(step: Step) {
   if (step.kind === 'arrive') {
     return (
@@ -88,26 +119,8 @@ function glyph(step: Step) {
         </>
       )
     }
-    case 'roundabout': {
-      // Round anticlockwise from the bottom of the ring to the exit, then out along it. A way out (nearly)
-      // back where it came from is drawn well clear of the way in.
-      const out = angle > 145 || angle < -145 ? -145 : angle
-      const [cx, cy, r] = [24, 23, 8.5]
-      const [dx, dy] = along(out)
-      const exitAt: [number, number] = [cx + r * dx, cy + r * dy]
-      const large = out < 0 ? 1 : 0
-      // As long as the arm can be with its arrowhead's tip still inside the square.
-      const room = (from: number, d: number) =>
-        d > 0 ? (EDGE_FAR - from) / d : d < 0 ? (EDGE_NEAR - from) / d : Infinity
-      const arm = Math.min(11, room(exitAt[0], dx) - ARROW_TIP, room(exitAt[1], dy) - ARROW_TIP)
-      return (
-        <>
-          <circle cx={cx} cy={cy} r={r} opacity={FAINT} />
-          <path d={`M24 44V${cy + r} A${r} ${r} 0 ${large} 0 ${exitAt[0]} ${exitAt[1]}`} />
-          {arrow(exitAt, [exitAt[0] + dx * arm, exitAt[1] + dy * arm])}
-        </>
-      )
-    }
+    case 'roundabout':
+      return <RoundaboutGlyph angle={angle} showCirculation />
     case 'sharp-left':
     case 'sharp-right': {
       // Back down beside the way in: the way in moved over to the other side, so the two stay apart.

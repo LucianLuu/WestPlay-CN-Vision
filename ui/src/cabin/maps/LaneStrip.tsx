@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { LaneDirection, RouteLane } from '../../shared/host'
+import { RoundaboutGlyph } from './ManeuverGlyph'
 
 /** Shafts and tips share their stem when there is more than one direction in a lane. */
 const arrows: Record<LaneDirection, [shaft: string, tip: string]> = {
@@ -13,7 +14,16 @@ const arrows: Record<LaneDirection, [shaft: string, tip: string]> = {
 const uTurn = ['M25 31V15a8 8 0 0 0-16 0v7', 'M9 29l-6-8h12z']
 
 /** One icon per recorded lane, in the order the driver sees them. */
-export function LaneStrip({ lanes, mini = false }: { lanes: readonly RouteLane[]; mini?: boolean }) {
+export function LaneStrip({
+  lanes,
+  mini = false,
+  roundaboutAngle,
+}: {
+  lanes: readonly RouteLane[]
+  mini?: boolean
+  roundaboutAngle?: number
+}) {
+  const roundabout = roundaboutAngle !== undefined
   return (
     <div
       className={`lane-strip${mini ? ' lane-strip-mini' : ''}`}
@@ -22,16 +32,27 @@ export function LaneStrip({ lanes, mini = false }: { lanes: readonly RouteLane[]
     >
       {lanes.map(([directions, recommended], index) => (
         <div key={index} className={`lane-strip-lane${recommended ? ' recommended' : ''}`}>
-          <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth={3.9} strokeLinecap="round">
-            {[...new Set(directions)].map((direction) => {
-              const [shaft, tip] = direction === 'u-turn' && directions.length === 1 ? uTurn : arrows[direction]
-              return (
-                <g key={direction}>
-                  <path d={shaft} />
-                  <path d={tip} fill="currentColor" stroke="none" />
-                </g>
-              )
-            })}
+          <svg
+            viewBox={roundabout ? '0 0 48 48' : '0 0 36 36'}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={roundabout ? 5 : 3.9}
+            strokeLinecap="round"
+            strokeLinejoin={roundabout ? 'round' : undefined}
+          >
+            {roundabout ? (
+              <RoundaboutGlyph angle={recommended ? roundaboutAngle : undefined} />
+            ) : (
+              [...new Set(directions)].map((direction) => {
+                const [shaft, tip] = direction === 'u-turn' && directions.length === 1 ? uTurn : arrows[direction]
+                return (
+                  <g key={direction}>
+                    <path d={shaft} />
+                    <path d={tip} fill="currentColor" stroke="none" />
+                  </g>
+                )
+              })
+            )}
           </svg>
         </div>
       ))}

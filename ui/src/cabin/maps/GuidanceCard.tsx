@@ -47,8 +47,8 @@ function useGuidance(): { step: Step | null; distance: string; then: Step | null
 /** Show a choice of lanes on the current leg, which a coach stop can end inside a span. */
 function lanesFor(step: Step | null | undefined, laneEnd: number | null) {
   if (step?.kind !== 'turn' || (laneEnd !== null && step.maneuver.node >= laneEnd)) return
-  const { lanes } = step.maneuver
-  if (lanes && lanes.length > 1) return lanes
+  const { lanes, turn, angle } = step.maneuver
+  if (lanes && lanes.length > 1) return { lanes, roundaboutAngle: turn === 'roundabout' ? angle : undefined }
 }
 
 /** What a step says: "Turn right", "At the roundabout, take the second exit". */
@@ -146,13 +146,13 @@ export function GuidanceCard({ variant }: { variant: 'widget' | 'banner' }) {
           <StepLines shown={shown} size={glyphSize} text={text} />
         </div>
       </div>
-      {lanes && <LaneStrip lanes={lanes} />}
+      {lanes && <LaneStrip {...lanes} />}
       <div className={`guidance-then-slot${shown.then && !closing ? ' open' : ''}`}>
         <div className="guidance-then-clip">
           <div className="guidance-then">
             <span className="guidance-copy">{text.then}</span>
             {thenShown && <ManeuverGlyph step={thenShown} size={30} />}
-            {nextLanes && <LaneStrip lanes={nextLanes} mini />}
+            {nextLanes && <LaneStrip {...nextLanes} mini />}
           </div>
         </div>
       </div>
