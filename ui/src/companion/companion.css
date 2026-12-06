@@ -279,13 +279,12 @@ button {
   font-size: 31px;
 }
 
-/* The page's cards: iOS's dark grouped grey, nearly solid and frosted, so the screen's light behind them
-   never muddies their words. */
+/* The page's cards: iOS's dark grouped grey, nearly solid, so the screen's light behind them never muddies
+   their words. Just short of solid: the blur it used to have showed nothing through 88% of it, and paid for a
+   full-window blur beside the game for it (owner 2026-12-06). */
 .cp .ob-group,
 .cp .ob-key {
   background: rgb(28 28 31 / 0.88);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-  backdrop-filter: blur(24px) saturate(1.5);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 
