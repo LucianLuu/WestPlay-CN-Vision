@@ -675,10 +675,25 @@ impl QqMusic {
             .filter(|(name, value)| !name.is_empty() && !value.is_empty())
             .map(|(name, _)| name)
             .collect();
-        let missing: Vec<&str> = ["uin", "qm_keyst", "login_type", "psrf_qqopenid"]
-            .into_iter()
-            .filter(|one| !names.contains(one))
-            .collect();
+        let missing: Vec<&str> = {
+            let has = |name: &str| names.contains(&name);
+            // A QQ number's login names the account `uin`; a WeChat one (`微信扫码`) names it
+            // `wxuin`/`wxopenid` and never sets `uin` — a whole session either way (2026-12-07).
+            let mut missing: Vec<&str> = Vec::new();
+            if !has("uin") && !has("wxuin") {
+                missing.push("uin (nor wxuin)");
+            }
+            if !has("qm_keyst") && !has("qqmusic_key") {
+                missing.push("qm_keyst");
+            }
+            if !has("login_type") && !has("tmeLoginType") {
+                missing.push("login_type");
+            }
+            if !has("psrf_qqopenid") && !has("wxopenid") {
+                missing.push("psrf_qqopenid (nor wxopenid)");
+            }
+            missing
+        };
         if !missing.is_empty() {
             crate::log!(
                 "[qq music] the kept session is half a login: no {}",

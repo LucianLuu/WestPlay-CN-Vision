@@ -26,7 +26,15 @@ const QQ_MUSIC: signin::Site = signin::Site {
     home: "https://y.qq.com/",
     not_yet: None,
     page_says: Some(include_str!("qq_music_sign_in.js")),
-    cookie_origins: &["https://c.y.qq.com/", "https://u.y.qq.com/", "https://ptlogin2.qq.com/", "https://graph.qq.com/"],
+    // `y.qq.com` itself is here too: a WeChat login keeps its token on the site's own host, where the
+    // API's addresses (`c.` / `u.`) don't reach for it (2026-12-07).
+    cookie_origins: &[
+        "https://y.qq.com/",
+        "https://c.y.qq.com/",
+        "https://u.y.qq.com/",
+        "https://ptlogin2.qq.com/",
+        "https://graph.qq.com/",
+    ],
     signing_out: false,
 };
 
@@ -37,7 +45,13 @@ const QQ_MUSIC_OUT: signin::Site = signin::Site {
     home: "https://y.qq.com/",
     not_yet: None,
     page_says: Some("/* signing out: the window closing says it's done */"),
-    cookie_origins: &["https://c.y.qq.com/", "https://u.y.qq.com/", "https://ptlogin2.qq.com/", "https://graph.qq.com/"],
+    cookie_origins: &[
+        "https://y.qq.com/",
+        "https://c.y.qq.com/",
+        "https://u.y.qq.com/",
+        "https://ptlogin2.qq.com/",
+        "https://graph.qq.com/",
+    ],
     signing_out: true,
 };
 
@@ -193,6 +207,10 @@ const HALF_SESSION_WAIT: std::time::Duration = std::time::Duration::from_millis(
 /// Whether a captured string carries QQ Music's own account cookies: without `uin` the site reads the
 /// session as nobody, however many of its keys came along (`GetLoginUserInfo` 1000, `AddSonglist` 500026
 /// — the half session of 2026-12-01).
+///
+/// A WeChat login (`微信扫码` on y.qq.com) is a whole login without one: it keeps the account as
+/// `wxuin`/`wxopenid`, so waiting for a `uin` that login never sets ended on a session the player's log
+/// called half a login and the "我的" page answered with nothing but its header (2026-12-07).
 fn has_account_cookie(cookies: &str) -> bool {
     let has = |name: &str| {
         cookies.split(';').any(|pair| {
@@ -201,7 +219,8 @@ fn has_account_cookie(cookies: &str) -> bool {
                 .is_some_and(|(key, value)| key.trim() == name && !value.trim().is_empty())
         })
     };
-    has("uin") && (has("qm_keyst") || has("qqmusic_key"))
+    let account = has("uin") || has("wxuin") || has("wxopenid");
+    account && (has("qm_keyst") || has("qqmusic_key"))
 }
 
 impl WebLogins {

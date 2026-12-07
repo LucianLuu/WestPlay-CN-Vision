@@ -292,8 +292,18 @@
    * Never `'0'`: the site reads zero as "there is no such account" and answers `80030` instead of
    * the account's lists (checked 2026-11-27), where an empty `uin` is what makes it fall back to
    * the cookie it was sent and answer them properly.
+   *
+   * `uin` is a QQ number's own name for it; a WeChat login (`微信扫码`, 2026-12-07) keeps the account
+   * under `wxuin`/`openid` and never sets `uin` at all — the session that answered "我的" with nothing
+   * but its header (player's log: `the kept session is half a login: no uin, psrf_qqopenid`, 959
+   * chars where an anonymous jar is ~294).
    */
-  const accountUin = () => cookieValue('uin') || cookieValue('musicid') || ''
+  const accountUin = () =>
+    cookieValue('uin') ||
+    cookieValue('wxuin') ||
+    cookieValue('musicid') ||
+    cookieValue('str_musicid') ||
+    ''
 
   // The sign-in window returns y.qq.com's own cookie names (uin / qm_keyst / euin / psrf_qqopenid, ...).
   // The local layer's credential parser only reads its own names (musicid / musickey / str_musicid / ...),
@@ -309,14 +319,16 @@
 
   const credentialPairsOf = () => {
     if (savedCookie) {
-      const musicid = cookieValue('uin') || cookieValue('musicid')
+      // A WeChat login carries its account as `wxuin` (`uin` isn't set at all): the layer's own
+      // `musicid` is whatever names the account, and a stream asked with none came back as nobody's.
+      const musicid = cookieValue('uin') || cookieValue('wxuin') || cookieValue('musicid')
       const musickey = cookieValue('qm_keyst') || cookieValue('qqmusic_key')
       if (!musicid || !musickey) return []
       return [
         ['musicid', musicid],
         ['musickey', musickey],
         ['str_musicid', cookieValue('euin') || cookieValue('str_musicid')],
-        ['openid', cookieValue('psrf_qqopenid') || cookieValue('openid')],
+        ['openid', cookieValue('psrf_qqopenid') || cookieValue('wxopenid') || cookieValue('openid')],
         ['refresh_token', cookieValue('psrf_qqrefresh_token') || cookieValue('refresh_token')],
         ['access_token', cookieValue('psrf_qqaccess_token') || cookieValue('access_token')],
         ['expired_at', cookieValue('psrf_access_token_expiresAt') || cookieValue('expired_at')],
@@ -417,6 +429,17 @@
    * arguments. The answer comes back under `req`, with its `data` inside.
    */
   const musicu = async (module, method, param = {}, asked = {}) => {
+    // Who asks, in the site's own names: a QQ number's `uin` (a WeChat login's `wxuin` is the same
+    // slot), and the login's kind where the cookies say it — the site answers a WeChat session that
+    // says nothing about its kind as nobody's (`80030`, what left "我的" with only its header,
+    // 2026-12-07). Signed in without any of those names, an empty `uin` is what lets the site fall
+    // back to the cookie it was sent; `'0'` would say "no such account" (see `accountUin`). A page
+    // with no session at all keeps `'0'`, the anonymous ask it has always made.
+    const comm = { ct: '19', cv: '1859', uin: accountUin() || (savedCookie ? '' : '0') }
+    if (savedCookie && !cookieValue('uin')) {
+      const kind = cookieValue('tmeLoginType') || cookieValue('login_type')
+      if (kind) comm.tmeLoginType = Number(kind) || 0
+    }
     const answer = await fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
       method: 'POST',
       credentials: 'include',
@@ -427,7 +450,7 @@
         accept: 'application/json',
       },
       body: JSON.stringify({
-        comm: { ct: '19', cv: '1859', uin: cookieValue('uin') || '0' },
+        comm,
         req: { module, method, param },
       }),
     })
@@ -462,7 +485,9 @@
       // The file's own name: without it the site reads the request as an account with no rights
       // (`result` 104003, what VIP songs answered to the layer's way of asking).
       filename: [`M500${mid}${mid}.mp3`],
-      uin: cookieValue('uin') || '0',
+      // The asking account (`wxuin` on a WeChat login: its cookies have no `uin`, and a stream
+      // asked as `'0'` came back as nobody's).
+      uin: accountUin() || '0',
       loginflag: 1,
       platform: '20',
     })
@@ -1260,33 +1285,50 @@
     // A star tapped a moment ago: the list is that write's (`favouriteWriting`), not the one it's about to
     // replace.
     await favouriteWriting
+    // The account's own names, as the cookies have them: a QQ number's login carries `uin`, `euin`
+    // and `psrf_qqopenid`; a WeChat one (`微信扫码`, 2026-12-07) carries `wxuin`/`wxopenid` and no
+    // `uin` at all — which read as "half a login" and left "我的" with its header and nothing else.
     const euin =
-      savedCred?.encryptUin || savedCred?.encrypt_uin || cookieValue('euin') || savedCred?.str_musicid ||
-      savedCred?.musicid || cookieValue('str_musicid') || cookieValue('musicid') ||
-      cookieValue('uin') || cookieValue('openid') || ''
-    const uin =
-      savedCred?.musicid || cookieValue('uin') || cookieValue('musicid') || savedCred?.str_musicid || ''
+      savedCred?.encryptUin || savedCred?.encrypt_uin || cookieValue('euin') || cookieValue('wxopenid') ||
+      savedCred?.str_musicid || savedCred?.musicid || cookieValue('str_musicid') ||
+      cookieValue('musicid') || cookieValue('uin') || cookieValue('openid') || ''
+    const uin = savedCred?.musicid || accountUin() || savedCred?.str_musicid || ''
+    // The names the site answers an account's own lists to, tried in turn: which of them a session
+    // has depends on how the account signed in, not on who it is, and asking with the empty one is
+    // what the site answered `80030` to (the created lists weren't asked for at all before that,
+    // 2026-12-07).
+    const asWho = [uin, euin].filter((one) => one)
+    const listsOf = async (path) => {
+      for (const who of asWho) {
+        const answer = await get(`/user/${encodeURIComponent(who)}${path}`).catch(() => null)
+        if (answer && (answer.playlists ?? []).length > 0) return answer
+      }
+      return { playlists: [] }
+    }
     const [home, favLists, created] = await Promise.all([
-      get(`/user/${encodeURIComponent(euin)}/homepage`).catch(() => ({})),
-      get(`/user/${encodeURIComponent(euin)}/fav/songlists?num=100`).catch(() => ({ playlists: [] })),
-      uin
-        ? get(`/user/${encodeURIComponent(uin)}/created_songlists`).catch(() => ({ playlists: [] }))
-        : Promise.resolve({ playlists: [] }),
+      // The header: `GetLoginUserInfo` answers `1000` to every login the site no longer honours
+      // (2026-11-27), so its silence is expected and the favourites' own owner fills the gap.
+      get(`/user/${encodeURIComponent(asWho[0] ?? '')}/homepage`).catch(() => ({})),
+      listsOf('/fav/songlists?num=100'),
+      listsOf('/created_songlists'),
     ])
     // The loved songs come as one list too (the playlist route answers whole), so `fetchAllSongs`
     // asks once — the path it starts with is what tells it (`wholeList`). A list the site won't
-    // hand over (a dropped answer, an account the `uin` didn't name) leaves the page with what it
+    // hand over (a dropped answer, an account the name didn't fit) leaves the page with what it
     // has — the header and the playlists — rather than failing whole, which the app showed as a
     // "我的" tab that couldn't load at all (2026-11-27).
     let favSongs = []
     let owner = {}
-    try {
-      const fav = await fetchAllSongs(`/user/${encodeURIComponent(euin)}/fav/songs`)
-      favSongs = fav.songs
-      // The list's own owner (its name and picture): what the header falls back to when the
-      // login-only profile API has nothing (`GetLoginUserInfo` answers `1000`).
-      owner = fav.info?.owner ?? {}
-    } catch {}
+    for (const who of [...asWho].reverse()) {
+      try {
+        const fav = await fetchAllSongs(`/user/${encodeURIComponent(who)}/fav/songs`)
+        favSongs = fav.songs
+        // The list's own owner (its name and picture): what the header falls back to when the
+        // login-only profile API has nothing (`GetLoginUserInfo` answers `1000`).
+        owner = fav.info?.owner ?? {}
+        if (favSongs.length > 0) break
+      } catch {}
+    }
     // The account's own header: the site answers it under `info` (`nick`, `logo`), and the middle
     // layer's shape (`Info.BaseInfo`) is the other name it has had.
     const base = home?.info ?? home?.Info?.BaseInfo ?? home?.base_info ?? {}

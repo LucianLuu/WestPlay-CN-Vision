@@ -107,18 +107,26 @@ export function TimetableApp() {
   // distance has counted the sea as driven, which no share of the leg's kilometres can hold); otherwise the leg's
   // own less what the navigation has counted down.
   const routeLeftKm = routeKm !== null && routeKm >= 0 && routeKm <= segKm + 5 ? routeKm : null
-  const remainKm = routeLeftKm ?? Math.max(0, segKm - Math.min(drivenKm, segKm))
+  // The navigation distance counts down to the same next stop, so it is the leg's own remainder where the route's
+  // nodes give none (owner, 2026-12-07 16:02, stage 6/9 Verona→Zürich: 3 km left of 472 read as 472, the leg's
+  // `travelled` had not caught up, and the timetable said `晚点 5 小时 46 分钟` where the task page said `-1 时 0 分`).
+  const navLeftKm = navKm !== null && navKm >= 0 && navKm <= segKm + 5 ? navKm : null
+  const remainKm = routeLeftKm ?? navLeftKm ?? Math.max(0, segKm - Math.min(drivenKm, segKm))
   const leftShare = segKm > 1 ? Math.max(0, Math.min(1, remainKm / segKm)) : 1
   // Under way (or past the crossing), the road ahead is all that's left: the game's own time to the end of the run,
   // taken for the leg's share of its kilometres. Standing at the origin the leg's planned time stands, so every
   // minute of waiting is a minute late, as the game has it.
-  const roadShare = navKm !== null && navKm > 1 && routeLeftKm !== null ? Math.min(1, routeLeftKm / navKm) : null
-  const underWay = routeLeftKm !== null && segKm > 1 && routeLeftKm < segKm * 0.995
+  // Under way the road ahead is all that's left, and the game's own forecast from there is its time to the next
+  // stop (`navigation.time`, seconds), not the stage's whole planned minutes: 3 km and 7 minutes left of a 472 km
+  // stage read `-1 时 0 分` on the task page while the stage's own minutes made this say `晚点 5 小时 46 分钟`
+  // (owner, 2026-12-07 16:02). Standing at the origin there is no navigation time worth using, so the stage's
+  // planned minutes stand and every minute of waiting is a minute late.
+  const underWay = navLeftKm !== null && segKm > 1 && navLeftKm < segKm * 0.995
   const left =
     gameLeft > 0
       ? gameLeft
-      : underWay && roadShare !== null && telemetry.navigationTime > 0
-        ? (telemetry.navigationTime / 60) * roadShare / GAME_PACE
+      : underWay && telemetry.navigationTime > 0
+        ? telemetry.navigationTime / 60 / GAME_PACE
         : leg && leg.stageTime > 0
           ? Math.max(0, leg.stageTime - ferryJump) * leftShare
           : legShare != null && legShare > 0 && telemetry.navigationTime > 0
@@ -172,6 +180,8 @@ export function TimetableApp() {
       data-tt-ferry={Math.round(ferryJump)}
       data-tt-driven={Math.round(drivenKm * 10) / 10}
       data-tt-segkm={Math.round(segKm)}
+      data-tt-gameleft={Math.round(gameLeft)}
+      data-tt-stagetime={leg ? Math.round(leg.stageTime) : -1}
     >
       <header className="tt-head">
         <p className="tt-kicker">{words.stage(coach.currentStage + 1, coach.stageCount)}</p>
