@@ -1196,7 +1196,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 .is_some_and(|p| p.capture.stalled(meter.page_draws(turn), turn, continue_after));
             if stalled {
                 stall_rebuilds = stall_rebuilds.saturating_add(1);
-                log!("the page keeps drawing, but Windows' capture sent no frame: capturing anew");
+                log!("the page keeps drawing, but Windows' capture sent almost no frame: capturing anew");
             }
             let needs_rebuild = match &pipeline {
                 None => true,

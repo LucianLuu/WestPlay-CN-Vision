@@ -55,6 +55,11 @@ const CURSOR_INTERVAL: Duration = Duration::from_millis(6);
 /// seeing (a player's screen froze on its last picture this way, 2026-11-28). A pipeline built anew that still
 /// sends nothing waits longer each time (`lib.rs`: 3 s, then 9, 30, a minute).
 pub const STALL: Duration = Duration::from_secs(3);
+/// Frames a second Windows' capture must deliver at the least while the page draws: below it the visual's frames
+/// are being kept from the capture, the same fault as none at all, only partly (owner 2026-12-07: the page drew
+/// 50 a second and Windows delivered 4, the player's cab stuttered at 2 frames a second for an hour, and the stall
+/// below never saw a whole second of nothing to rebuild on).
+const SLOWEST: f64 = 12.0;
 
 pub struct Capture {
     pool: Direct3D11CaptureFramePool,
@@ -222,23 +227,27 @@ impl Capture {
         self.abandoned.load(Ordering::Relaxed)
     }
 
-    /// Whether the page keeps drawing frames Windows has stopped delivering for `after`: the capture is built anew
-    /// (called each turn of the host's loop, told whether the page is drawing).
+    /// Whether the page keeps drawing frames Windows has stopped delivering — none at all, or far fewer than the
+    /// page draws — for `after`: the capture is built anew (called each turn of the host's loop, told whether the
+    /// page is drawing).
     pub fn stalled(&self, page_draws: bool, now: Instant, after: Duration) -> bool {
         if !page_draws || self.broken() {
             self.stall.set(None);
             return false;
         }
         let arrived = self.arrived.load(Ordering::Relaxed);
-        match self.stall.get() {
-            // Nothing new from Windows since it was last looked at: long enough is a visual it no longer sees.
-            Some((at, then)) if then == arrived => now.duration_since(at) >= after,
-            // A frame came, or the page stopped drawing: counted from here.
-            _ => {
-                self.stall.set(Some((now, arrived)));
-                false
-            }
+        let Some((at, then)) = self.stall.get() else {
+            self.stall.set(Some((now, arrived)));
+            return false;
+        };
+        let waited = now.saturating_duration_since(at);
+        if waited < after {
+            return false;
         }
+        let frames = arrived.saturating_sub(then) as f64;
+        // Counted from here again: a rebuild that doesn't help waits longer each time (`lib.rs`).
+        self.stall.set(Some((now, arrived)));
+        frames < 1.0 || frames / waited.as_secs_f64() < SLOWEST
     }
 
     /// Publishes the newest frame if it's waiting and due, with the `cursor` drawn over it where it is now (the
