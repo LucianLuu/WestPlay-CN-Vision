@@ -804,6 +804,10 @@ function place() {
   if (frame === null) {
     let lastFrame = performance.now()
     const display = displayClock()
+    // What the last frame left the map showing, and since when: frames leaving it as it is are skipped, but one a
+    // second for what turns with time alone (owner 2026-12-01, the optimization list: 「地图脏标记」).
+    let left: string | null = null
+    let since = 0
     frame = requestAnimationFrame(function step(now) {
       frame = requestAnimationFrame(step)
       // At most the screen's own refresh rate (frameCap.ts): the game is handed no more, and each
@@ -811,6 +815,11 @@ function place() {
       // in towns).
       const frameMs = display.tick(now)
       if (!mapFrameDue(now, lastFrame, frameMs)) return
+      // A parked truck and a settled camera leave the map as it was drawn: no frame for it to draw, and no GPU time
+      // of the game's spent on it.
+      const idle = left !== null && current.glide === null && !current.pressed && view(current, now) === left
+      if (idle && now - since < IDLE_BEAT_MS) return
+      since = now
       const dt = Math.min(now - lastFrame, 100)
       lastFrame = now
       syncAppearance(current)
@@ -827,8 +836,35 @@ function place() {
       showLabels(current)
       keepView(current, now)
       writePluginFrames(current, host, now)
+      left = view(current, now)
     })
   }
+}
+
+/** How long the map may go without a frame while it shows nothing new, ms: what changes with time alone (the light
+ * ahead, the other players, the place names' dashboards) is drawn again this often. */
+const IDLE_BEAT_MS = 1000
+
+/** What the map shows, coarsely: the truck, and the camera it's drawn from. Equal to the frame before's where the
+ * frame drew nothing new. */
+function view(target: LiveMap, now: number): string {
+  const { map } = target
+  const center = map.getCenter()
+  const padding = map.getPadding()
+  const truck = truckAt(samples, now - FOLLOW_DELAY_MS)
+  const at = truck ? `${truck.x.toFixed(1)},${truck.z.toFixed(1)},${truck.heading.toFixed(1)},${truck.y.toFixed(1)}` : '-'
+  return [
+    at,
+    center.lng.toFixed(6),
+    center.lat.toFixed(6),
+    map.getZoom().toFixed(3),
+    map.getBearing().toFixed(2),
+    map.getPitch().toFixed(2),
+    (padding.top ?? 0).toFixed(1),
+    (padding.bottom ?? 0).toFixed(1),
+    (padding.left ?? 0).toFixed(1),
+    (padding.right ?? 0).toFixed(1),
+  ].join()
 }
 
 /** One frame's map, as a plugin sees it (`api.map.onFrame`, `api.map.current`): the lane map places its lanes

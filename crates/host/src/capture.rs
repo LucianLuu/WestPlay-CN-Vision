@@ -293,9 +293,9 @@ impl Capture {
         // The cursor moved or changed, or the screen's light, and no new frame of the page's to take it: the last one
         // again, with it.
         if sent != Some(true)
-            && self.has_clean.get()
             && (cursor != self.drawn.get() || self.light.get() != self.drawn_light.get())
             && now.saturating_duration_since(self.cursor_at.get()) >= CURSOR_INTERVAL
+            && self.clean_from_shared()
         {
             match self.compose(cursor, placement) {
                 Lock::Held => self.sent(cursor, now),
@@ -304,6 +304,26 @@ impl Capture {
                 Lock::Abandoned => self.abandoned.store(true, Ordering::Relaxed),
             }
         }
+    }
+
+    /// The frame in the shared texture again as `clean`, for the cursor to be drawn over it: `false` where that
+    /// couldn't be. `publish` at full light with no cursor copies the page's frame straight into it and keeps no
+    /// `clean`; this makes one the first time a cursor asks for it, and nothing after (a frame of the page's makes
+    /// its own).
+    fn clean_from_shared(&self) -> bool {
+        if self.has_clean.get() {
+            return true;
+        }
+        // The shared frame holds a cursor already drawn: not clean, and not to be taken for the page's.
+        if self.drawn.get().is_some() || self.shared.try_lock() != Lock::Held {
+            return false;
+        }
+        // SAFETY: both textures are alive, the clean copy the shared frame's size and format; the shared one is
+        // locked (above).
+        unsafe { self.context.CopyResource(&self.clean, &self.shared.texture) };
+        self.shared.unlock();
+        self.has_clean.set(true);
+        true
     }
 
     /// Samples the already-composited frame, including the last one when the page is idle.
@@ -327,6 +347,34 @@ impl Capture {
 
     /// Keeps a frame of the page's as captured, and sends it out with the cursor on it.
     fn publish(&self, frame: &ID3D11Texture2D, cursor: Option<Look>, placement: Placement) -> Lock {
+        // At full light with no cursor over the screen, the page's frame goes straight into the shared texture: one
+        // copy, where `clean` and then it were two (owner 2026-12-01, the optimization list: 「亮度=1时跳过
+        // dimmer/合并拷贝」). `clean` is made again from the shared frame when a cursor comes back and asks for it
+        // ([`Capture::clean_from_shared`]).
+        if self.light.get() >= 1.0 && cursor.is_none() {
+            let lock = self.shared.try_lock();
+            if lock != Lock::Held {
+                return lock;
+            }
+            // SAFETY: the frame and the shared texture are alive; the region is within both.
+            unsafe {
+                let mut desc = Default::default();
+                frame.GetDesc(&mut desc);
+                let region = D3D11_BOX {
+                    left: 0,
+                    top: 0,
+                    front: 0,
+                    right: desc.Width.min(self.shared.width),
+                    bottom: desc.Height.min(self.shared.height),
+                    back: 1,
+                };
+                self.context.CopySubresourceRegion(&self.shared.texture, 0, 0, 0, 0, frame, 0, Some(&region));
+            }
+            self.shared.unlock();
+            // The copy the page's frame would have been kept as is not there any more.
+            self.has_clean.set(false);
+            return Lock::Held;
+        }
         // SAFETY: the frame and the clean copy are alive, the clean copy the shared frame's size; the region fits
         // both.
         unsafe {
