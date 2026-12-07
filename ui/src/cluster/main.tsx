@@ -81,24 +81,80 @@ interface NavData {
 
 const KEY = 'westplay-cluster'
 const NAV_KEY = 'westplay-nav'
-/** What the cluster's middle shows, kept here so a truck changed (the page reloaded) keeps it (owner 2026-11-29). */
+/** What the cluster's middle shows, kept here so a truck changed (the page reloaded) keeps it (owner 2026-11-29).
+ * Beside the map and the song, a plugin's own card (`plugin:<id>`, 百步 2026-12-07). */
 const MODE_KEY = 'westplay-cluster-mode'
 /** Older than this, the data is a page that stopped writing (the app closed): the cluster draws nothing. */
 const STALE_MS = 5000
+/** The cabin page's settings (its own store, `westplay.cabin`): the switch that adds a plugin's card to the
+ * cluster's key is one of them (`pluginCluster`). The demo's copy is the second name, the onboarding's. */
+const CABIN_KEYS = ['westplay.cabin', 'westplay.cabin.demo']
+/** A plugin's card is a page of its own in the plugin's folder, same origin: it reads what the cabin page writes. */
+interface PluginCard {
+  /** The plugin's id. */
+  id: string
+  /** The mode's name (`plugin.json`). */
+  title: string
+  /** The page, whole. */
+  page: string
+}
 
-function readMode(): 'nav' | 'song' {
+function readMode(): string {
   try {
-    return localStorage.getItem(MODE_KEY) === 'song' ? 'song' : 'nav'
+    return localStorage.getItem(MODE_KEY) ?? 'nav'
   } catch {
     return 'nav'
   }
 }
 
-function writeMode(mode: 'nav' | 'song') {
+function writeMode(mode: string) {
   try {
     localStorage.setItem(MODE_KEY, mode)
   } catch {
     // A WebView that refuses it: the truck changed, the cluster starts on the map again.
+  }
+}
+
+/** Whether the player turned a plugin's card on (Settings › Display & Performance, under Instrument Cluster). */
+function cardsWanted(): boolean {
+  for (const key of CABIN_KEYS) {
+    try {
+      const text = localStorage.getItem(key)
+      if (!text) continue
+      const stored = JSON.parse(text) as { state?: { pluginCluster?: unknown } }
+      if (stored?.state?.pluginCluster === true) return true
+    } catch {
+      // A store this page can't read (half written): the card stays off, as it ships.
+    }
+  }
+  return false
+}
+
+/** The plugins that declared a card on the cluster, in the discovery list's order (`plugin.json`'s `clusterCard`). */
+async function readCards(): Promise<PluginCard[]> {
+  try {
+    const list: unknown = await (await fetch('/plugins/plugins.json', { cache: 'no-cache' })).json()
+    if (!Array.isArray(list)) return []
+    const cards: PluginCard[] = []
+    for (const id of list) {
+      if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) continue
+      try {
+        const response = await fetch(`/plugins/${id}/plugin.json`, { cache: 'no-cache' })
+        if (!response.ok) continue
+        const manifest = (await response.json()) as { clusterCard?: { title?: unknown; page?: unknown } }
+        const page = manifest?.clusterCard?.page
+        // The path's own shape, as the loader keeps it: inside the plugin's folder, and never a scheme.
+        if (typeof page !== 'string' || !page || page.startsWith('/') || /[\\?#%:]/.test(page)) continue
+        if (page.split('/').some((part) => !part || part === '.' || part === '..')) continue
+        const title = manifest?.clusterCard?.title
+        cards.push({ id, title: typeof title === 'string' && title ? title : id, page: `/plugins/${id}/${page}` })
+      } catch {
+        // A plugin without a manifest that parses: no card.
+      }
+    }
+    return cards
+  } catch {
+    return []
   }
 }
 
@@ -474,10 +530,14 @@ function Now({ data }: { data: ClusterData }) {
 function App() {
   const [data, setData] = useState<ClusterData | null>(read)
   const [nav, setNav] = useState<NavData | null>(readNav)
+  // The plugins' own cards on the cluster (百步 2026-12-07): the ones that declared one, and whether the player
+  // turned them on in the settings. Read from the same origin, as the data is.
+  const [cards, setCards] = useState<PluginCard[]>([])
+  const [cardsOn, setCardsOn] = useState<boolean>(cardsWanted)
   // What the middle shows, here rather than in the cabin's page: the cabin writes the plugin's count of the
   // cluster's key (I) presses, and this page flips on one it hadn't seen, keeping the middle across a truck
   // changed (owner 2026-11-29: after a truck change, I stopped flipping it).
-  const [mode, setMode] = useState<'nav' | 'song'>(readMode)
+  const [mode, setMode] = useState<string>(readMode)
   const toldToggle = useRef<number | null>(null)
   // The map is its own chunk (MapLibre and the cabin's map style): fetched only once the switch is on and there's
   // a route, never by a cluster that just shows the numbers.
@@ -496,6 +556,12 @@ function App() {
     // The cabin page writes it in its own window: `storage` fires here, on the same origin.
     const listened = (event: StorageEvent) => {
       if (event.key === null || event.key === KEY || event.key === NAV_KEY) update()
+      // The settings changed (the switch under Instrument Cluster) or the mode was kept again: the cards and the
+      // middle follow them at once, not at the next truck.
+      if (event.key === null || event.key === MODE_KEY || CABIN_KEYS.includes(event.key)) {
+        setCardsOn(cardsWanted())
+        setMode(readMode())
+      }
     }
     window.addEventListener('storage', listened)
     // It may write between the page's load and the listener: read again each second, and drop a stale one.
@@ -505,9 +571,20 @@ function App() {
       clearInterval(poll)
     }
   }, [])
-  // The cluster's own key (I): the count going up is a press, and the middle flips. The first count seen is taken
-  // as it is (the page loaded with presses already made); a count that went down is the plugin counting over (the
-  // game restarted), taken as it is too, never as presses.
+  // The plugins' cards, once: a plugin installed later needs the app restarted, as its own pages do.
+  useEffect(() => {
+    let gone = false
+    void readCards().then((found) => {
+      if (!gone) setCards(found)
+    })
+    return () => {
+      gone = true
+    }
+  }, [])
+  // The cluster's own key (I): the count going up is a press, and the middle turns to the next of what it shows —
+  // the map, the song Now Playing, and each plugin's card while the settings have them on (百步 2026-12-07). The
+  // first count seen is taken as it is (the page loaded with presses already made); a count that went down is the
+  // plugin counting over (the game restarted), taken as it is too, never as presses.
   useEffect(() => {
     const count = data?.toggles
     if (typeof count !== 'number') return
@@ -519,14 +596,20 @@ function App() {
     if (count === told) return
     toldToggle.current = count
     setMode((now) => {
-      const next = now === 'nav' ? 'song' : 'nav'
+      const steps = cardsOn ? ['nav', 'song', ...cards.map((card) => `plugin:${card.id}`)] : ['nav', 'song']
+      const at = steps.indexOf(now)
+      const next = steps[(at + 1) % steps.length] ?? 'nav'
       writeMode(next)
       return next
     })
-  }, [data])
+  }, [data, cardsOn, cards])
+  // What the middle shows now: a step the list no longer has (its plugin gone, the switch off) is the map again.
+  const steps = cardsOn ? ['nav', 'song', ...cards.map((card) => `plugin:${card.id}`)] : ['nav', 'song']
+  const current = steps.includes(mode) ? mode : 'nav'
+  const card = current.startsWith('plugin:') ? cards.find((one) => `plugin:${one.id}` === current) : undefined
   // The switch on and the truck's place known: the map's chunk, once. A route may still come later (the cabin
   // writes it when one is planned); the map shows the ground and the arrow until then.
-  const wanted = Boolean(data?.nav && nav && data?.pos && mode !== 'song')
+  const wanted = Boolean(data?.nav && nav && data?.pos && current === 'nav')
   useEffect(() => {
     if (!wanted || NavView) return
     let gone = false
@@ -537,15 +620,18 @@ function App() {
       gone = true
     }
   }, [wanted, NavView])
+  // A plugin's own page fills the cluster whole: no dials, no map — the page draws what the plugin says there is
+  // (its own data, written by the cabin page into the same origin's storage, as `westplay-cluster` is).
+  if (card) return <iframe className="plugin-card" src={card.page} title={card.title} />
   if (!data || Date.now() - data.at > STALE_MS) return <div className="empty" />
   // The navigation map fills the middle while the switch is on; without a planned route it still shows the map
   // and the truck's arrow, the route's line drawn only once there is one. The cluster's key (I) has the song shown
   // there instead.
-  const song = mode === 'song'
+  const song = current === 'song'
   const map = data.nav && nav && data.pos && !song ? nav : null
   return (
     <>
-      <Cluster data={data} mode={mode} />
+      <Cluster data={data} mode={song ? 'song' : 'nav'} />
       {song && <Now data={data} />}
       {!song && map && NavView && (
         <NavView base={map.base} built={map.built} line={map.line} pos={data.pos!} heading={data.heading ?? 0} />

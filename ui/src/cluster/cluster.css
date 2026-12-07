@@ -643,3 +643,14 @@ body,
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* A plugin's own card (百步 2026-12-07): its page fills the cluster whole — 1280 x 480, the frame's shape — and the
+   dials and the map are not drawn under it. The page reads what the cabin page writes into this origin's storage
+   (`baibu-cluster`), so nothing here is told it. */
+.plugin-card {
+  display: block;
+  width: 1280px;
+  height: 480px;
+  border: 0;
+  background: #000;
+}

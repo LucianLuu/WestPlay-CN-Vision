@@ -160,6 +160,12 @@ interface CabinState {
    * off until the player turns it on. The host fills the cluster's texture and draws the cluster page on it while
    * it is on; off, the game's own cluster shows as it is. Kept with WestPlay's settings, the host sends it. */
   cluster: boolean
+  /** A plugin's own picture on the truck's cluster, beside WestPlay's map and song (Settings › Display &
+   * Performance, under Instrument Cluster; 百步 2026-12-07's request): off until the player turns it on, and its
+   * switch is only there while a plugin declares one (`plugin.json`'s `clusterCard`). On, the cluster's own key
+   * (I) turns through it too: map → song → the plugin's card → map. The page's own, as the text size is: the
+   * cluster page reads it from here (`westplay.cabin`, the same origin), the host keeps nothing of it. */
+  pluginCluster: boolean
   /** The next traffic light shown on the map (Settings › Maps, where the owner put it: it draws on the map, so
    * it belongs with it, 2026-11-02): on by default. Off, the host stops reading the game's memory altogether
    * (crates/host traffic_lights.rs). */
@@ -232,6 +238,9 @@ interface CabinState {
   /** The player's choice (Settings › Display & Performance › Instrument Cluster): applied, and kept with WestPlay's
    * settings (the host draws WestPlay's page on the truck's cluster from then on). */
   chooseCluster(on: boolean): void
+  /** A plugin's card on the cluster or not (Settings › Display & Performance, under Instrument Cluster): the
+   * page's own — the cluster page turns through it while it's on, kept with the page's settings. */
+  chooseClusterPlugin(on: boolean): void
   /** The next traffic light shown or not (Settings › Maps), the host told either way. */
   setTrafficLights(on: boolean): void
   /** The game's mirror on the dashboard or not (Settings › Display & Performance): applied here, kept with the
@@ -265,6 +274,7 @@ type Persisted = Pick<
   | 'zoomWithSpeed'
   | 'brightness'
   | 'mirrorOn'
+  | 'pluginCluster'
 >
 
 const ALL_WIDGETS = DASHBOARD_WIDGET_DEFAULTS
@@ -291,6 +301,7 @@ export const useCabin = create<CabinState>()(
       oemMode: 'auto',
       refreshRate: DEFAULT_REFRESH_RATE,
       cluster: false,
+      pluginCluster: false,
       zoomWithSpeed: true,
       mirrorOn: true,
       mapBuildings: true,
@@ -369,6 +380,7 @@ export const useCabin = create<CabinState>()(
         // The host fills the cluster's texture and draws the cluster page on it while this is on (settings.rs).
         if (isInHost()) postToHost({ type: 'cluster', on: cluster })
       },
+      chooseClusterPlugin: (pluginCluster) => set({ pluginCluster }),
       setTrafficLights: (trafficLights) => {
         set({ trafficLights })
         // Off, the host stops reading the game's memory at all (traffic_lights.rs): not just hidden.
@@ -420,6 +432,7 @@ export const useCabin = create<CabinState>()(
         trafficLights: state.trafficLights,
         zoomWithSpeed: state.zoomWithSpeed,
         mirrorOn: state.mirrorOn,
+        pluginCluster: state.pluginCluster,
         brightness: state.brightness,
       }),
       // Stored data comes from an earlier version of WestPlay (or was edited): keep only what is valid.
@@ -473,6 +486,7 @@ function sanitize(stored: Partial<Persisted> | undefined): Partial<Persisted> {
   if (typeof stored.trafficLights === 'boolean') result.trafficLights = stored.trafficLights
   if (typeof stored.zoomWithSpeed === 'boolean') result.zoomWithSpeed = stored.zoomWithSpeed
   if (typeof stored.mirrorOn === 'boolean') result.mirrorOn = stored.mirrorOn
+  if (typeof stored.pluginCluster === 'boolean') result.pluginCluster = stored.pluginCluster
   if (typeof stored.brightness === 'number' && Number.isFinite(stored.brightness)) {
     result.brightness = Math.max(0, Math.min(1, stored.brightness))
   }

@@ -2,6 +2,17 @@
 export const HOST_MARKER = 'westplay-plugin-host/1'
 export const API_VERSION = 1
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/
+/** A plugin's own picture on the truck's instrument cluster (百步 2026-12-07): the cluster's middle can show
+ * `page` instead of WestPlay's dials and map, turned on in Settings › Display & Performance and flipped to with
+ * the cluster's own key. */
+export interface ClusterCard {
+  /** The mode's name, said while it flips to it. */
+  title: string
+  /** The page in the plugin's folder, filling the cluster. */
+  page: string
+  /** The switch's own words in the settings. */
+  setting: string
+}
 export interface Manifest {
   id: string
   name: string
@@ -9,6 +20,7 @@ export interface Manifest {
   api: 1
   entry: string
   styles?: string[]
+  clusterCard?: ClusterCard
 }
 export function pluginURL(id: string, relative: string, origin: string): string {
   if (!ID.test(id) || typeof relative !== 'string' || !relative || /[\\?#%:]/.test(relative)) throw Error('Invalid plugin path')
@@ -24,6 +36,20 @@ export function manifestOf(value: unknown, id: string, origin: string): Manifest
   if (m.id !== id || !m.name || typeof m.name !== 'string' || typeof m.version !== 'string' || m.api !== API_VERSION || (m.styles !== undefined && !Array.isArray(m.styles))) throw Error('Invalid manifest/API')
   pluginURL(id, m.entry, origin)
   for (const style of m.styles ?? []) pluginURL(id, style, origin)
+  // A cluster card's page sits in the plugin's folder too (the cluster page loads it as it is, so the path must
+  // stay inside: a bad one fails the whole manifest, as a bad entry does).
+  if (m.clusterCard !== undefined) {
+    const card = m.clusterCard as ClusterCard
+    if (
+      !card ||
+      typeof card !== 'object' ||
+      typeof card.title !== 'string' ||
+      typeof card.setting !== 'string' ||
+      typeof card.page !== 'string'
+    )
+      throw Error('Invalid cluster card')
+    pluginURL(id, card.page, origin)
+  }
   return m
 }
 export interface PluginScope {

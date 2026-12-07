@@ -23,6 +23,7 @@ import { useText } from '../state/text'
 import { useCabin, useLive } from '../state/store'
 import { isAppId } from '../state/apps'
 import { API_VERSION, HOST_MARKER, loadPlugins, type Manifest } from './loader'
+import { currentCab, onCab } from '../apps/cabSound'
 import { pluginMap } from './mapBridge'
 import { duckMusic } from './media'
 import { readOnly } from './readonly'
@@ -38,7 +39,25 @@ export interface PluginApp {
 }
 type OwnedApp = PluginApp & { owner: string; api: PluginAPI; fail(error: unknown): void }
 type Overlay = { owner: string; component: React.ComponentType<{ laneApp: string; dashboard: boolean }>; app: string; position: 'content' | 'hud' }
-export const usePlugins = create<{ apps: OwnedApp[]; overlays: Overlay[]; active: string | null; lastMap: string | null }>(() => ({ apps: [], overlays: [], active: null, lastMap: null }))
+/** A plugin's picture on the truck's instrument cluster, as its `plugin.json` declares it (`clusterCard`): the
+ * settings' switch says `setting`, and the cluster page fills itself with `page` while its own key has it showing. */
+export interface ClusterCardEntry {
+  /** The plugin that declared it. */
+  owner: string
+  /** The mode's name (the cluster page says it as it flips to it). */
+  title: string
+  /** The switch's words in the settings. */
+  setting: string
+  /** The page, whole (`https://westplay.cabin/plugins/<id>/…`). */
+  page: string
+}
+export const usePlugins = create<{
+  apps: OwnedApp[]
+  overlays: Overlay[]
+  cards: ClusterCardEntry[]
+  active: string | null
+  lastMap: string | null
+}>(() => ({ apps: [], overlays: [], cards: [], active: null, lastMap: null }))
 export function openPluginApp(id: string) {
   const app = usePlugins.getState().apps.find(a => a.id === id)
   if (!app) return
@@ -115,12 +134,16 @@ function makeScope(manifest: Manifest) {
     alive = false
     for (const stop of stops.splice(0).reverse()) try { stop() } catch { /* best effort */ }
     duckMusic(manifest.id, false)
-    usePlugins.setState(s => ({ apps: s.apps.filter(a => a.owner !== manifest.id), overlays: s.overlays.filter(a => a.owner !== manifest.id), active: apps.some(a => a.id === s.active) ? null : s.active, lastMap: apps.some(a => a.id === s.lastMap) ? null : s.lastMap }))
+    usePlugins.setState(s => ({ apps: s.apps.filter(a => a.owner !== manifest.id), overlays: s.overlays.filter(a => a.owner !== manifest.id), cards: s.cards.filter(c => c.owner !== manifest.id), active: apps.some(a => a.id === s.active) ? null : s.active, lastMap: apps.some(a => a.id === s.lastMap) ? null : s.lastMap }))
   }
   const fail = (error: unknown) => { report(error); dispose(); failureHandler?.() }
   const own = (stop: () => void) => { let stopped = false; const once = () => { if (stopped) return; stopped = true; stop() }; if (!alive) once(); else stops.push(once); return once }
   const ensure = () => { if (!alive) throw Error('Plugin scope is closed') }
   const asset = (relative: string) => new URL(relative, `${location.origin}/plugins/${manifest.id}/`).href
+  // The cluster card this plugin declared, in the settings and on the cluster (`plugin.json`'s `clusterCard`).
+  const card: ClusterCardEntry | null = manifest.clusterCard
+    ? { owner: manifest.id, title: manifest.clusterCard.title, setting: manifest.clusterCard.setting, page: asset(manifest.clusterCard.page) }
+    : null
   const api = {
     version: API_VERSION,
     id: manifest.id,
@@ -151,7 +174,17 @@ function makeScope(manifest: Manifest) {
     },
     navigation: { changeRoute, planRoutes, followRoute, guidanceOf, useGuidance, instructionFor, routeAnswerText },
     places: { usePlaces, useTruckAt, along: placesAhead, nearby: nearestOfKind },
-    audio: { duck: (on: boolean) => { if (alive) duckMusic(manifest.id, on) } },
+    audio: {
+      duck: (on: boolean) => { if (alive) duckMusic(manifest.id, on) },
+      // The truck's own speakers, the driver's head, the camera and the tone, as the host tells this page them
+      // (`cab_sound.js`'s numbers, `apps/cabSound.ts`): a plugin's own voice can be placed there too (百步
+      // 2026-12-07's request — its navigation voice through the cab, not in front of the face).
+      cab: () => currentCab(),
+      onCab(callback: (cab: ReturnType<typeof currentCab>) => void) {
+        ensure()
+        return own(onCab((cab) => { if (!alive) return; try { callback(cab) } catch (error) { fail(error) } }))
+      },
+    },
     storage: {
       get<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(`westplay.plugins.${manifest.id}.${key}`) ?? 'null') ?? fallback } catch { return fallback } },
       set(key: string, value: unknown) { ensure(); localStorage.setItem(`westplay.plugins.${manifest.id}.${key}`, JSON.stringify(value)) },
@@ -168,7 +201,7 @@ function makeScope(manifest: Manifest) {
       render(container: HTMLElement, element: React.ReactNode) { ensure(); const root = createRoot(container); root.render(<PluginBoundary fail={fail}>{element}</PluginBoundary>); return () => root.unmount() },
     },
   }
-  return { api, dispose, setFailureHandler(callback: () => void) { failureHandler = callback }, commit() { ensure(); if (apps.some(a => usePlugins.getState().apps.some(b => b.id === a.id))) throw Error('Duplicate plugin app'); committed = true; usePlugins.setState(s => ({ apps: [...s.apps, ...apps].sort((a, b) => (a.launcher ?? 999) - (b.launcher ?? 999)), overlays: [...s.overlays, ...overlays] })) }, get committed() { return committed } }
+  return { api, dispose, setFailureHandler(callback: () => void) { failureHandler = callback }, commit() { ensure(); if (apps.some(a => usePlugins.getState().apps.some(b => b.id === a.id))) throw Error('Duplicate plugin app'); committed = true; usePlugins.setState(s => ({ apps: [...s.apps, ...apps].sort((a, b) => (a.launcher ?? 999) - (b.launcher ?? 999)), overlays: [...s.overlays, ...overlays], cards: [...s.cards.filter(c => c.owner !== manifest.id), ...(card ? [card] : [])] })) }, get committed() { return committed } }
 }
 export type PluginAPI = ReturnType<typeof makeScope>['api']
 

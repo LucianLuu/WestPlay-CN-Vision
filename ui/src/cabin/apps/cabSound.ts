@@ -61,10 +61,33 @@ let cab: Cab = {
 /** The graphs listening to the cab, told as it changes. */
 const graphs = new Set<CabGraph>()
 
+/** The listeners outside the graphs (plugins, through `api.audio.onCab`), told the cab as it changes. */
+const listeners = new Set<(cab: Cab) => void>()
+
 /** The cab the host told this page (`store.ts`'s `cab` message). */
 export function receiveCab(next: Cab): void {
   cab = next
   for (const graph of graphs) graph.rewire()
+  for (const listener of listeners) {
+    try {
+      listener(cab)
+    } catch {
+      // A listener of a plugin's, which may throw on its own: the page's players are not to be lost to it.
+    }
+  }
+}
+
+/** The cab as last told (plugins' `api.audio.cab()`): the speakers, the head, the camera and the tone. */
+export function currentCab(): Cab {
+  return cab
+}
+
+/** Told each time the host tells the page a new cab (plugins' `api.audio.onCab`); returns the stop. */
+export function onCab(listener: (cab: Cab) => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 /** What an app holds: its element through the cab's speakers, and whether they are on. */

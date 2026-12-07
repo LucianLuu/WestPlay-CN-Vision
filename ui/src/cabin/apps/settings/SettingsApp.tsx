@@ -25,6 +25,7 @@ import { TEXT_SIZES } from '../../state/textSize'
 import { DEFAULT_ICON_SIZE, ICON_PERCENTAGES } from '../../state/iconSize'
 import { AppearanceGlyph, CheckGlyph, ChevronGlyph, ClockGlyph, DashboardGlyph, DisplayGlyph, MapGlyph, NowPlayingGlyph, SoundGlyph, SunGlyph, WallpaperGlyph } from './glyphs'
 import { type SettingsPage, useSettings } from './settings'
+import { usePlugins } from '../../plugins/runtime'
 import './settings.css'
 import { cabClock, EQUALIZER_BANDS, EQUALIZER_MOST, type Equalizer, isInHost, postToHost } from '../../../shared/host'
 
@@ -1051,6 +1052,11 @@ function DisplayPage() {
   const chooseRefreshRate = useCabin((state) => state.chooseRefreshRate)
   const cluster = useCabin((state) => state.cluster)
   const chooseCluster = useCabin((state) => state.chooseCluster)
+  const pluginCluster = useCabin((state) => state.pluginCluster)
+  const chooseClusterPlugin = useCabin((state) => state.chooseClusterPlugin)
+  // A plugin's card on the cluster: only there while one declares it (`plugin.json`'s `clusterCard`; 百步
+  // 2026-12-07). The switch says the plugin's own words, and the cluster's key turns through it while it's on.
+  const cards = usePlugins((state) => state.cards)
   return (
     <Page title={text.settings.displayPerformance}>
       <Group footer={text.settings.refreshRateFooter}>
@@ -1076,6 +1082,11 @@ function DisplayPage() {
       <Group footer={text.settings.instrumentClusterFooter}>
         <SwitchRow label={text.settings.instrumentCluster} on={cluster} onToggle={chooseCluster} />
       </Group>
+      {cards.length > 0 && (
+        <Group footer={text.settings.instrumentClusterPluginFooter}>
+          <SwitchRow label={cards[0].setting} on={pluginCluster} onToggle={chooseClusterPlugin} />
+        </Group>
+      )}
     </Page>
   )
 }
