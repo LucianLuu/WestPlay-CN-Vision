@@ -67,9 +67,10 @@ static STAGE_PACE: AtomicU32 = AtomicU32::new(0);
 /// 「隐藏页只按主程序屏幕帧率选项设置的帧率渲染，非活动页面降低渲染帧率小于等于10fps，但不要影响后台音频输出」).
 pub const HIDDEN_PACE: u32 = 10;
 
-/// The pages that are paced, and whether each is on the stage: a change of the screen's rate reaches those shown
-/// ([`set_stage_pace`]).
-type Paced = (u32, Rc<Cell<u32>>, Rc<Cell<bool>>, ICoreWebView2);
+/// The pages that are paced, whether each is on the stage, and whether the script that keeps it to its rate at every
+/// document of it has been put to it: a change of the screen's rate reaches those shown ([`set_stage_pace`]), and a
+/// page made before the rate was set is paced by the first one ([`OffscreenWebView::set_pace`]).
+type Paced = (u32, Rc<Cell<u32>>, Rc<Cell<bool>>, Rc<Cell<bool>>, ICoreWebView2);
 thread_local! {
     static PACES: RefCell<Vec<Paced>> = const { RefCell::new(Vec::new()) };
     static NEXT_PACE_ID: Cell<u32> = const { Cell::new(1) };
@@ -80,11 +81,18 @@ thread_local! {
 pub fn set_stage_pace(fps: u32) {
     STAGE_PACE.store(fps, Ordering::Relaxed);
     PACES.with(|paces| {
-        for (_, pace, shown, webview) in paces.borrow().iter() {
+        for (id, pace, shown, paced, webview) in paces.borrow().iter() {
             if shown.get() && pace.get() != fps {
                 pace.set(fps);
+                if !paced.replace(true) {
+                    // SAFETY: the WebView is alive (its entry goes when it is dropped); the script is a local.
+                    unsafe {
+                        let _ = webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(PACE_INSTALL), None);
+                    }
+                }
                 // SAFETY: the WebView is alive (its entry goes when it is dropped); the script is a local.
                 unsafe { let _ = webview.ExecuteScript(&HSTRING::from(pace_script(fps)), None); };
+                crate::log!("pac {id}: {fps} fps, on the stage (settings)");
             }
         }
     });
@@ -743,6 +751,7 @@ impl OffscreenWebView {
         {
             let returned = pace.clone();
             let handing = paced.clone();
+            let registry_paced = paced.clone();
             let held = pace.clone();
             let handler = NavigationCompletedEventHandler::create(Box::new(move |webview, _args| {
                 if let Some(webview) = webview {
@@ -760,7 +769,7 @@ impl OffscreenWebView {
             let mut token = 0;
             // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to it.
             unsafe { webview.add_NavigationCompleted(&handler, &mut token)? };
-            PACES.with(|paces| paces.borrow_mut().push((pace_id, held, shown.clone(), webview.clone())));
+            PACES.with(|paces| paces.borrow_mut().push((pace_id, held, shown.clone(), registry_paced, webview.clone())));
         }
 
         let view = Self {

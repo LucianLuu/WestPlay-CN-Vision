@@ -1372,6 +1372,11 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             let rate = config.settings.get().screen.refresh_rate;
             webview::set_stage_pace(rate.hz());
             webview.set_pace(rate.hz());
+            // Its page on the instrument cluster: the screen's rate as well (shown, it draws to the same beat the
+            // frame is published at; hidden, it is held whole by `set_drawn` above).
+            if let Some(view) = &cluster_view {
+                view.set_pace(rate.hz());
+            }
             if let Some(pipeline) = &pipeline {
                 pipeline.capture.set_fps(rate.hz());
             }
