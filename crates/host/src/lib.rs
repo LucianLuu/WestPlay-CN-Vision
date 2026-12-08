@@ -388,6 +388,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         log!("the cab is drawn on {}", graphics::name_of(luid, &adapters).unwrap_or_default());
     }
     let webview = OffscreenWebView::new(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
+    // Its own rate on the stage, not the screen's setting: the map in it draws at least 70 frames a second, that a
+    // frame arriving from it may be newer than the one before in each the host sends (maps/frameCap.ts).
+    webview.keep_own_rate();
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
     // The player's own folders are mapped before the page is asked for. Asked for afterwards, the page can load
@@ -1371,12 +1374,6 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             // the pages on the stage are drawn at (the others at their own few frames a second, webview.rs).
             let rate = config.settings.get().screen.refresh_rate;
             webview::set_stage_pace(rate.hz());
-            webview.set_pace(rate.hz());
-            // Its page on the instrument cluster: the screen's rate as well (shown, it draws to the same beat the
-            // frame is published at; hidden, it is held whole by `set_drawn` above).
-            if let Some(view) = &cluster_view {
-                view.set_pace(rate.hz());
-            }
             if let Some(pipeline) = &pipeline {
                 pipeline.capture.set_fps(rate.hz());
             }

@@ -67,10 +67,11 @@ static STAGE_PACE: AtomicU32 = AtomicU32::new(0);
 /// 「隐藏页只按主程序屏幕帧率选项设置的帧率渲染，非活动页面降低渲染帧率小于等于10fps，但不要影响后台音频输出」).
 pub const HIDDEN_PACE: u32 = 10;
 
-/// The pages that are paced, whether each is on the stage, and whether the script that keeps it to its rate at every
-/// document of it has been put to it: a change of the screen's rate reaches those shown ([`set_stage_pace`]), and a
-/// page made before the rate was set is paced by the first one ([`OffscreenWebView::set_pace`]).
-type Paced = (u32, Rc<Cell<u32>>, Rc<Cell<bool>>, Rc<Cell<bool>>, ICoreWebView2);
+/// The pages that are paced, whether each is on the stage, whether the screen's rate is its own to keep (the cab
+/// page's, and the cluster's, whose maps draw a frame only as often as the host's comes — see `ui/src/cabin/maps/
+/// frameCap.ts`), and whether the script that keeps it to its rate at every document of it has been put to it: a
+/// change of the screen's rate reaches those shown ([`set_stage_pace`]).
+type Paced = (u32, Rc<Cell<u32>>, Rc<Cell<bool>>, Rc<Cell<bool>>, Rc<Cell<bool>>, ICoreWebView2);
 thread_local! {
     static PACES: RefCell<Vec<Paced>> = const { RefCell::new(Vec::new()) };
     static NEXT_PACE_ID: Cell<u32> = const { Cell::new(1) };
@@ -81,8 +82,8 @@ thread_local! {
 pub fn set_stage_pace(fps: u32) {
     STAGE_PACE.store(fps, Ordering::Relaxed);
     PACES.with(|paces| {
-        for (id, pace, shown, paced, webview) in paces.borrow().iter() {
-            if shown.get() && pace.get() != fps {
+        for (id, pace, shown, paced, own, webview) in paces.borrow().iter() {
+            if shown.get() && !own.get() && pace.get() != fps {
                 pace.set(fps);
                 if !paced.replace(true) {
                     // SAFETY: the WebView is alive (its entry goes when it is dropped); the script is a local.
@@ -575,6 +576,9 @@ pub struct OffscreenWebView {
     pace: Rc<Cell<u32>>,
     shown: Rc<Cell<bool>>,
     paced: Rc<Cell<bool>>,
+    /// Whether its page keeps its own rate on the stage instead of the screen's (`keep_own_rate`): the cab's page and
+    /// the cluster's, whose maps draw a frame only as often as the host's own comes (ui/src/cabin/maps/frameCap.ts).
+    own: Rc<Cell<bool>>,
     /// Which of [`PACES`] this one is, for [`set_stage_pace`] to reach it and its going to be taken out.
     pace_id: u32,
     pub version: String,
@@ -743,6 +747,7 @@ impl OffscreenWebView {
         let pace = Rc::new(Cell::new(0u32));
         let shown = Rc::new(Cell::new(true));
         let paced = Rc::new(Cell::new(false));
+        let own = Rc::new(Cell::new(false));
         let pace_id = NEXT_PACE_ID.with(|next| {
             let id = next.get();
             next.set(id + 1);
@@ -769,12 +774,16 @@ impl OffscreenWebView {
             let mut token = 0;
             // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to it.
             unsafe { webview.add_NavigationCompleted(&handler, &mut token)? };
-            PACES.with(|paces| paces.borrow_mut().push((pace_id, held, shown.clone(), registry_paced, webview.clone())));
+            PACES.with(|paces| {
+                paces
+                    .borrow_mut()
+                    .push((pace_id, held, shown.clone(), registry_paced, own.clone(), webview.clone()))
+            });
         }
 
         let view = Self {
             environment, root, host, composition, controller, webview, page_messages, failure, frames,
-            pace, shown, paced, pace_id, version,
+            pace, shown, paced, own, pace_id, version,
         };
         Ok(view)
     }
@@ -1126,10 +1135,27 @@ impl OffscreenWebView {
     pub fn show(&self, shown: bool) -> windows::core::Result<()> {
         self.root.SetIsVisible(shown)?;
         self.shown.set(shown);
-        // On the stage: the screen's own rate (Settings › Screen Refresh Rate). Off it: a handful of frames a
-        // second, its sound as it was (owner 2026-12-08).
-        self.set_pace(if shown { stage_pace() } else { HIDDEN_PACE });
+        // On the stage: the screen's own rate (Settings › Screen Refresh Rate), unless it keeps its own (the cab's
+        // page and the cluster's). Off it: a handful of frames a second, its sound as it was (owner 2026-12-08).
+        self.set_pace(if !shown {
+            HIDDEN_PACE
+        } else if self.own.get() {
+            0
+        } else {
+            stage_pace()
+        });
         Ok(())
+    }
+
+    /// Lets its page keep its own rate while it is on the stage, instead of the screen's (Settings › Screen Refresh
+    /// Rate): the cab's page and the cluster's, whose maps must draw more often than the host sends frames for a
+    /// hand-over to find a new one each time (ui/src/cabin/maps/frameCap.ts, owner 2026-12-08: at 60 the map's zoom
+    /// stepped). Still a handful of frames a second while it is off the stage.
+    pub fn keep_own_rate(&self) {
+        self.own.set(true);
+        if self.shown.get() && self.pace.get() != 0 {
+            self.set_pace(0);
+        }
     }
 
     /// Holds the page's own frames to `fps` a second (0: as often as the display draws it): its `requestAnimationFrame`
