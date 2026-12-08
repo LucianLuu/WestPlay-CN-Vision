@@ -8,6 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -28,7 +29,8 @@ use webview2_com::{
     ExecuteScriptCompletedHandler,
     AddScriptToExecuteOnDocumentCreatedCompletedHandler, CoTaskMemPWSTR, CoreWebView2EnvironmentOptions,
     CreateCoreWebView2CompositionControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    DocumentTitleChangedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    DocumentTitleChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    NewWindowRequestedEventHandler,
     ProcessFailedEventHandler,
     WebMessageReceivedEventHandler,
 };
@@ -55,6 +57,112 @@ const OFF_THE_DESKTOP: i32 = -32000;
 /// The browser argument naming the GPU every WebView2 of this process draws on (graphics.rs), set before
 /// the first is made: one browser shared by several WebViews takes one set of arguments.
 static GPU_ARGUMENT: Mutex<Option<String>> = Mutex::new(None);
+
+/// How often a page on the stage is drawn, a second, as Settings › Screen Refresh Rate sets it (0: as often as the
+/// display draws it). Each page's own frames are held to it ([`OffscreenWebView::set_pace`]).
+static STAGE_PACE: AtomicU32 = AtomicU32::new(0);
+
+/// How often a page that isn't on the stage is drawn, a second: often enough that it shows the right thing soon
+/// after it's asked for, few enough that a page left running unseen costs the GPU almost nothing (owner 2026-12-08:
+/// 「隐藏页只按主程序屏幕帧率选项设置的帧率渲染，非活动页面降低渲染帧率小于等于10fps，但不要影响后台音频输出」).
+pub const HIDDEN_PACE: u32 = 10;
+
+/// The pages that are paced, and whether each is on the stage: a change of the screen's rate reaches those shown
+/// ([`set_stage_pace`]).
+type Paced = (u32, Rc<Cell<u32>>, Rc<Cell<bool>>, ICoreWebView2);
+thread_local! {
+    static PACES: RefCell<Vec<Paced>> = const { RefCell::new(Vec::new()) };
+    static NEXT_PACE_ID: Cell<u32> = const { Cell::new(1) };
+}
+
+/// Sets the rate the stage's pages are drawn at, a second (Settings › Screen Refresh Rate; 0 for the display's
+/// own): the pages on the stage follow now, the others at their own few frames a second.
+pub fn set_stage_pace(fps: u32) {
+    STAGE_PACE.store(fps, Ordering::Relaxed);
+    PACES.with(|paces| {
+        for (_, pace, shown, webview) in paces.borrow().iter() {
+            if shown.get() && pace.get() != fps {
+                pace.set(fps);
+                // SAFETY: the WebView is alive (its entry goes when it is dropped); the script is a local.
+                unsafe { let _ = webview.ExecuteScript(&HSTRING::from(pace_script(fps)), None); };
+            }
+        }
+    });
+}
+
+/// The rate the stage's pages are drawn at ([`set_stage_pace`]).
+pub fn stage_pace() -> u32 {
+    STAGE_PACE.load(Ordering::Relaxed)
+}
+
+/// The script that holds a page to `fps` frames a second (0: none): its `requestAnimationFrame` callbacks are run
+/// together, at most that often, and a slow page's CSS animations are paused — drawn again and again for nothing,
+/// unseen. Sound is untouched: the page stays running, and WebView2 still makes its frames, only fewer of them
+/// change anything. (Holding the page instead, `set_drawn`, is what went silent with QQ Music.)
+fn pace_script(fps: u32) -> String {
+    format!("{PACE_INSTALL}\nwindow.__westplayPace({fps}, {})", fps != 0 && fps <= HIDDEN_PACE)
+}
+
+/// The script that makes a page ready to be paced before its own scripts run: at every document of it, the rate it
+/// is given later ([`OffscreenWebView::set_pace`]) holds its frames.
+const PACE_INSTALL: &str = r#"(() => {
+  if (window.__westplayPace) return
+  let fps = 0
+  let next = 1
+  let ticking = 0
+  const pending = new Map()
+  const raf = window.requestAnimationFrame.bind(window)
+  const cancel = window.cancelAnimationFrame.bind(window)
+  const flush = (now) => {
+    const list = [...pending.entries()]
+    pending.clear()
+    for (const [, cb] of list) {
+      try { cb(now) } catch (error) { console.error(error) }
+    }
+  }
+  // On the display's own frames, never off them: a rate below them is frames skipped, not a timer of its own (a
+  // timer beats against the display, and that shows as judder). The next frame is owed at `due`, a little early
+  // (2 ms) so that frames arriving at the display's own rate are never skipped for being a hair short.
+  let due = 0
+  const tick = (now) => {
+    ticking = 0
+    const min = 1000 / fps
+    if (now + 2 >= due) {
+      flush(now)
+      due += min
+      if (due < now - min) due = now + min
+    }
+    if (!ticking && pending.size) ticking = raf(tick)
+  }
+  window.requestAnimationFrame = (cb) => {
+    if (!fps) return raf(cb)
+    const id = next++
+    pending.set(id, cb)
+    if (!ticking) ticking = raf(tick)
+    return id
+  }
+  window.cancelAnimationFrame = (id) => {
+    if (pending.delete(id)) return
+    cancel(id)
+  }
+  window.__westplayPace = (rate, still) => {
+    fps = rate || 0
+    due = 0
+    if (!fps) {
+      if (ticking) { cancel(ticking); ticking = 0 }
+      if (pending.size) flush(performance.now())
+    }
+    let slow = document.getElementById('westplay-slow')
+    if (still) {
+      if (!slow) {
+        slow = document.createElement('style')
+        slow.id = 'westplay-slow'
+        slow.textContent = '*, *::before, *::after { animation-play-state: paused !important; }'
+        ;(document.head || document.documentElement).appendChild(slow)
+      }
+    } else if (slow) slow.remove()
+  }
+})()"#;
 
 /// The WebView2 browser processes this process started (their ids), to wait for them to go before starting
 /// WebView2 again with other arguments ([`wait_for_browsers`]), and to tell the companion window's own apart
@@ -454,6 +562,13 @@ pub struct OffscreenWebView {
     failure: Rc<Cell<Option<Failure>>>,
     /// The frames WebView2 named for the last failure of theirs (`take_frames`).
     frames: Rc<RefCell<Vec<FailedFrame>>>,
+    /// The rate its page is drawn at, a second (0: as often as the display draws it), whether it is on the stage, and
+    /// whether its page has been given the script that holds it to that rate (`set_pace`).
+    pace: Rc<Cell<u32>>,
+    shown: Rc<Cell<bool>>,
+    paced: Rc<Cell<bool>>,
+    /// Which of [`PACES`] this one is, for [`set_stage_pace`] to reach it and its going to be taken out.
+    pace_id: u32,
     pub version: String,
 }
 
@@ -617,7 +732,41 @@ impl OffscreenWebView {
         // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to the handler.
         unsafe { webview.add_ProcessFailed(&handler, &mut token)? };
 
-        let view = Self { environment, root, host, composition, controller, webview, page_messages, failure, frames, version };
+        let pace = Rc::new(Cell::new(0u32));
+        let shown = Rc::new(Cell::new(true));
+        let paced = Rc::new(Cell::new(false));
+        let pace_id = NEXT_PACE_ID.with(|next| {
+            let id = next.get();
+            next.set(id + 1);
+            id
+        });
+        {
+            let returned = pace.clone();
+            let handing = paced.clone();
+            let held = pace.clone();
+            let handler = NavigationCompletedEventHandler::create(Box::new(move |webview, _args| {
+                if let Some(webview) = webview {
+                    let fps = returned.get();
+                    if fps != 0 {
+                        // A new document of this page: the screen's rate put to it again (its startup script stops
+                        // at the ready).
+                        handing.set(true);
+                        // SAFETY: the WebView is the event's, alive through the callback; the script is a local.
+                        unsafe { let _ = webview.ExecuteScript(&HSTRING::from(pace_script(fps)), None); };
+                    }
+                }
+                Ok(())
+            }));
+            let mut token = 0;
+            // SAFETY: the handler and the token are locals for the call; WebView2 keeps its own reference to it.
+            unsafe { webview.add_NavigationCompleted(&handler, &mut token)? };
+            PACES.with(|paces| paces.borrow_mut().push((pace_id, held, shown.clone(), webview.clone())));
+        }
+
+        let view = Self {
+            environment, root, host, composition, controller, webview, page_messages, failure, frames,
+            pace, shown, paced, pace_id, version,
+        };
         Ok(view)
     }
 
@@ -966,7 +1115,35 @@ impl OffscreenWebView {
     /// is the caller's (`OffscreenWebView::set_drawn`) and only pages that are neither on the stage nor playing
     /// anything take it (the cluster page, `lib.rs`).
     pub fn show(&self, shown: bool) -> windows::core::Result<()> {
-        self.root.SetIsVisible(shown)
+        self.root.SetIsVisible(shown)?;
+        self.shown.set(shown);
+        // On the stage: the screen's own rate (Settings › Screen Refresh Rate). Off it: a handful of frames a
+        // second, its sound as it was (owner 2026-12-08).
+        self.set_pace(if shown { stage_pace() } else { HIDDEN_PACE });
+        Ok(())
+    }
+
+    /// Holds the page's own frames to `fps` a second (0: as often as the display draws it): its `requestAnimationFrame`
+    /// callbacks run together that often, and its CSS animations stand still while it is slow. Nothing of its sound is
+    /// touched: its page keeps running, as when it's merely off the stage.
+    pub fn set_pace(&self, fps: u32) {
+        if self.pace.get() == fps && self.paced.get() {
+            return;
+        }
+        self.pace.set(fps);
+        // Kept in the log: a page's rate is what the owner checks when a screen looks heavy or a player's picture
+        // jerks (app.log, `pac`).
+        crate::log!("pac {}: {} fps, {}", self.pace_id, fps, if self.shown.get() { "on the stage" } else { "off it" });
+        if !self.paced.replace(true) {
+            // Before the page's own scripts, at every document of it: a page that keeps its own `requestAnimationFrame`
+            // reference (a player's loop) is still paced, and one that loads again keeps its rate.
+            if let Err(error) = self.add_startup_script(PACE_INSTALL) {
+                crate::log!("webview: its page couldn't be paced: {error}");
+            }
+        }
+        if let Err(error) = self.execute_script(&pace_script(fps)) {
+            crate::log!("webview: its page's rate couldn't be put to it: {error}");
+        }
     }
 
     /// Lets the page draw, or holds it: held, WebView2 makes no frames of it at all, and the page is told it's
@@ -1151,6 +1328,7 @@ impl OffscreenWebView {
 
 impl Drop for OffscreenWebView {
     fn drop(&mut self) {
+        PACES.with(|paces| paces.borrow_mut().retain(|entry| entry.0 != self.pace_id));
         // SAFETY: the controller is closed once, on the thread that made it, before its window goes.
         unsafe {
             let _ = self.controller.Close();

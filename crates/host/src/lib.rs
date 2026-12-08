@@ -1367,8 +1367,11 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
             {
                 log!("cluster: its page couldn't be held: {error}");
             }
-            // The screen's refresh rate (Settings › Appearance): what the capture publishes at from here on.
+            // The screen's refresh rate (Settings › Appearance): what the capture publishes at from here on, and what
+            // the pages on the stage are drawn at (the others at their own few frames a second, webview.rs).
             let rate = config.settings.get().screen.refresh_rate;
+            webview::set_stage_pace(rate.hz());
+            webview.set_pace(rate.hz());
             if let Some(pipeline) = &pipeline {
                 pipeline.capture.set_fps(rate.hz());
             }
