@@ -1340,7 +1340,7 @@ function PlaylistThumbnail({ playlist }: { playlist: KnownPlaylist }) {
     <span className="yt-stack">
       <span className="yt-thumb">
         {playlist.thumbnail ? (
-          {playlist.thumbnail && <img src={playlist.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+          <img src={playlist.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
         ) : (
           <span className="yt-thumb-blank" />
         )}
