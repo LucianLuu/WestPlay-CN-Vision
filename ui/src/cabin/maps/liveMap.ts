@@ -815,13 +815,19 @@ function place() {
       // building in view (a player's log, 2026-10-27: the cab page's share up in towns).
       const frameMs = display.tick(now)
       if (!mapFrameDue(now, lastFrame, frameMs, handoffRate())) return
-      // A parked truck and a settled camera leave the map as it was drawn: no frame for it to draw, and no GPU time
-      // of the game's spent on it.
+      const dt = Math.min(now - lastFrame, 100)
+      lastFrame = now
+      // The camera first, before the frame is judged worth drawing: what the player asks of it (a zoom notch, a drag,
+      // a recentre) only takes effect inside a frame, so asked for while the map is idle, a settled camera was asked
+      // of a change the frame then never made — the pose it judged by stayed the same, and the zoom crept on one
+      // frame a second, a slide show for a parked truck (owner 2026-12-09: 「车一停就变 ppt」). A camera that moved
+      // is a map that changed: the frame is drawn. (Parked and settled, `moveCamera` moves nothing and no frame is
+      // drawn: no GPU time of the game's spent on it.)
+      updateCamera(current, now, dt)
+      // A parked truck and a settled camera leave the map as it was drawn.
       const idle = left !== null && current.glide === null && !current.pressed && view(current, now) === left
       if (idle && now - since < IDLE_BEAT_MS) return
       since = now
-      const dt = Math.min(now - lastFrame, 100)
-      lastFrame = now
       syncAppearance(current)
       syncBuildings(current)
       syncGarages(current)
@@ -832,7 +838,6 @@ function place() {
       syncTrafficLight(current)
       current.raised?.update(now)
       current.meshes?.update(now)
-      updateCamera(current, now, dt)
       showLabels(current)
       keepView(current, now)
       writePluginFrames(current, host, now)
