@@ -8,6 +8,8 @@ warning: function `is_in_use` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `westplay-setup` (lib) generated 1 warning
+   Compiling westplay-host v3.0.8 (D:\WestPlay-dev\merge\crates\host)
+   Compiling westplay-app v3.0.8 (D:\WestPlay-dev\merge\app)
 warning: unused import: `self`
   --> crates\host\src\qq_music.rs:13:23
    |
@@ -23,9 +25,9 @@ warning: unused import: `PathBuf`
   |                       ^^^^^^^
 
 warning: unused import: `ExecuteScriptCompletedHandler`
-  --> crates\host\src\webview.rs:28:5
+  --> crates\host\src\webview.rs:29:5
    |
-28 |     ExecuteScriptCompletedHandler,
+29 |     ExecuteScriptCompletedHandler,
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unnecessary `unsafe` block
@@ -43,9 +45,9 @@ warning: unnecessary `unsafe` block
     |                                ^^^^^^ unnecessary `unsafe` block
 
 warning: variable does not need to be mutable
-    --> crates\host\src\webview.rs:1185:16
+    --> crates\host\src\webview.rs:1408:16
      |
-1185 |         let Ok(mut infos) = collection.GetIterator() else {
+1408 |         let Ok(mut infos) = collection.GetIterator() else {
      |                ----^^^^^
      |                |
      |                help: remove this `mut`
@@ -53,164 +55,163 @@ warning: variable does not need to be mutable
      = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
 warning: unreachable pattern
-    --> crates\host\src\lib.rs:1697:17
+    --> crates\host\src\lib.rs:1717:17
      |
-1692 |                 Some(PageMessage::CursorLight { light }) => {
+1712 |                 Some(PageMessage::CursorLight { light }) => {
      |                 ---------------------------------------- matches all the relevant values
 ...
-1697 |                 Some(PageMessage::CursorLight { light }) => cursor.set_light(light, Instant::now()),
+1717 |                 Some(PageMessage::CursorLight { light }) => cursor.set_light(light, Instant::now()),
      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
      |
      = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
 
 warning: variable `bilibili_message` is assigned to, but never used
-   --> crates\host\src\lib.rs:601:9
+   --> crates\host\src\lib.rs:614:9
     |
-601 |     let mut bilibili_message: Option<String> = None;
+614 |     let mut bilibili_message: Option<String> = None;
     |         ^^^^^^^^^^^^^^^^^^^^
     |
     = note: consider using `_bilibili_message` instead
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 warning: variable `bilibili_account_message` is assigned to, but never used
-   --> crates\host\src\lib.rs:602:9
+   --> crates\host\src\lib.rs:615:9
     |
-602 |     let mut bilibili_account_message: Option<String> = None;
+615 |     let mut bilibili_account_message: Option<String> = None;
     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: consider using `_bilibili_account_message` instead
 
 warning: variable `bilibili_window_open` is assigned to, but never used
-   --> crates\host\src\lib.rs:632:10
+   --> crates\host\src\lib.rs:645:10
     |
-632 |     let (mut bilibili_window_open, mut bilibili_confirming) = (false, false);
+645 |     let (mut bilibili_window_open, mut bilibili_confirming) = (false, false);
     |          ^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: consider using `_bilibili_window_open` instead
 
 warning: variable `bilibili_confirming` is assigned to, but never used
-   --> crates\host\src\lib.rs:632:36
+   --> crates\host\src\lib.rs:645:36
     |
-632 |     let (mut bilibili_window_open, mut bilibili_confirming) = (false, false);
+645 |     let (mut bilibili_window_open, mut bilibili_confirming) = (false, false);
     |                                    ^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: consider using `_bilibili_confirming` instead
 
 warning: value assigned to `bilibili_message` is never read
-    --> crates\host\src\lib.rs:2181:21
+    --> crates\host\src\lib.rs:2201:21
      |
-2181 |                     bilibili_message = Some(message);
+2201 |                     bilibili_message = Some(message);
      |                     ^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
      = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
 
 warning: value assigned to `bilibili_message` is never read
-    --> crates\host\src\lib.rs:2129:17
+    --> crates\host\src\lib.rs:2149:17
      |
-2129 |                 bilibili_message = None;
+2149 |                 bilibili_message = None;
      |                 ^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
 
 warning: value assigned to `bilibili_message` is never read
-    --> crates\host\src\lib.rs:1751:25
+    --> crates\host\src\lib.rs:1771:25
      |
-1751 |                         bilibili_message = None;
+1771 |                         bilibili_message = None;
      |                         ^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
 
 warning: value assigned to `bilibili_account_message` is never read
-    --> crates\host\src\lib.rs:2144:29
+    --> crates\host\src\lib.rs:2164:29
      |
-2144 | ...                   bilibili_account_message = Some(message);
+2164 | ...                   bilibili_account_message = Some(message);
      |                       ^^^^^^^^^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
 
 warning: value assigned to `bilibili_window_open` is never read
-    --> crates\host\src\lib.rs:2151:29
+    --> crates\host\src\lib.rs:2171:29
      |
-2151 | ...                   bilibili_window_open = open;
+2171 | ...                   bilibili_window_open = open;
      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
 
 warning: value assigned to `bilibili_confirming` is never read
-    --> crates\host\src\lib.rs:2154:29
+    --> crates\host\src\lib.rs:2174:29
      |
-2154 | ...                   bilibili_confirming = confirming;
+2174 | ...                   bilibili_confirming = confirming;
      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
      |
      = help: maybe it is overwritten before being read?
 
 warning: unused variable: `config`
-    --> crates\host\src\lib.rs:3731:5
+    --> crates\host\src\lib.rs:3785:5
      |
-3731 |     config: &Config,
+3785 |     config: &Config,
      |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_config`
 
 warning: constant `CAB_TRIES` is never used
-    --> crates\host\src\lib.rs:3824:7
+    --> crates\host\src\lib.rs:3878:7
      |
-3824 | const CAB_TRIES: u32 = 3;
+3878 | const CAB_TRIES: u32 = 3;
      |       ^^^^^^^^^
      |
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: constant `CAB_RETRY_AFTER` is never used
-    --> crates\host\src\lib.rs:3825:7
+    --> crates\host\src\lib.rs:3879:7
      |
-3825 | const CAB_RETRY_AFTER: Duration = Duration::from_secs(2);
+3879 | const CAB_RETRY_AFTER: Duration = Duration::from_secs(2);
      |       ^^^^^^^^^^^^^^^
 
 warning: constant `CAB_TRIES_AFTER_INVALID_STATE` is never used
-    --> crates\host\src\lib.rs:3828:7
+    --> crates\host\src\lib.rs:3882:7
      |
-3828 | const CAB_TRIES_AFTER_INVALID_STATE: u32 = 5;
+3882 | const CAB_TRIES_AFTER_INVALID_STATE: u32 = 5;
      |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: constant `CAB_INVALID_STATE_WAIT` is never used
-    --> crates\host\src\lib.rs:3829:7
+    --> crates\host\src\lib.rs:3883:7
      |
-3829 | const CAB_INVALID_STATE_WAIT: Duration = Duration::from_secs(3);
+3883 | const CAB_INVALID_STATE_WAIT: Duration = Duration::from_secs(3);
      |       ^^^^^^^^^^^^^^^^^^^^^^
 
 warning: function `cab_webview` is never used
-    --> crates\host\src\lib.rs:3837:4
+    --> crates\host\src\lib.rs:3891:4
      |
-3837 | fn cab_webview(stage: &Stage, width: u32, height: u32, user_data: &std::path::Path) -> Result<OffscreenWebView, Error> {
+3891 | fn cab_webview(stage: &Stage, width: u32, height: u32, user_data: &std::path::Path) -> Result<OffscreenWebView, Error> {
      |    ^^^^^^^^^^^
 
 warning: methods `restore_session` and `failed` are never used
-   --> crates\host\src\qq_music.rs:797:12
+   --> crates\host\src\qq_music.rs:812:12
     |
 499 | impl QqMusic {
     | ------------ methods in this implementation
 ...
-797 |     pub fn restore_session(&self, cookies: String) {
+812 |     pub fn restore_session(&self, cookies: String) {
     |            ^^^^^^^^^^^^^^^
 ...
-882 |     pub fn failed(&self) -> bool {
+897 |     pub fn failed(&self) -> bool {
     |            ^^^^^^
 
 warning: method `remove_cluster` is never used
-   --> crates\host\src\webview.rs:399:12
+   --> crates\host\src\webview.rs:526:12
     |
-343 | impl Stage {
+470 | impl Stage {
     | ---------- method in this implementation
 ...
-399 |     pub fn remove_cluster(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
+526 |     pub fn remove_cluster(&self, view: &OffscreenWebView) -> windows::core::Result<()> {
     |            ^^^^^^^^^^^^^^
 
 warning: function `invalid_state` is never used
-    --> crates\host\src\webview.rs:1297:8
+    --> crates\host\src\webview.rs:1520:8
      |
-1297 | pub fn invalid_state(error: &Error) -> bool {
+1520 | pub fn invalid_state(error: &Error) -> bool {
      |        ^^^^^^^^^^^^^
 
-   Compiling westplay-app v3.0.8 (D:\WestPlay-dev\merge\app)
 warning: `westplay-host` (lib) generated 26 warnings (run `cargo fix --lib -p westplay-host` to apply 5 suggestions)
 warning: constant `ASK_FALLBACK` is never used
   --> app\src\main.rs:47:7
@@ -221,13 +222,13 @@ warning: constant `ASK_FALLBACK` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `westplay-app` (bin "westplay") generated 1 warning
-    Finished `release` profile [optimized] target(s) in 3m 06s
+    Finished `release` profile [optimized] target(s) in 7m 38s
        Built application at: D:\WestPlay-dev\merge\target\release\westplay.exe
         Info Patching D:\WestPlay-dev\merge\target\release\westplay.exe with bundle type information: nsis
         Info Target: x64
      Running makensis to produce D:\WestPlay-dev\merge\target\release\bundle\nsis\WestPlay_3.0.8_x64-setup.exe
     Finished 1 bundle at:
-        D:\WestPlay-dev\merge\target\release\bundle\nsis\WestPlay_3.0.8_x64-setup.exe (41.29 MiB)
+        D:\WestPlay-dev\merge\target\release\bundle\nsis\WestPlay_3.0.8_x64-setup.exe (42.01 MiB)
 
     Finished 1 updater signature at:
         D:\WestPlay-dev\merge\target\release\bundle\nsis\WestPlay_3.0.8_x64-setup.exe.sig

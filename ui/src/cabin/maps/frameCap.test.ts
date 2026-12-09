@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { LEAST_PACE, displayClock, displayFrameMs, framesApart, mapFrameDue } from './frameCap'
+import { displayClock, displayFrameMs, framesApart, mapFrameDue } from './frameCap'
 
 /** The display's frames over `seconds` at `hz` (each a little early or late by `waver` of a frame, in turn): those
- * the map is drawn on, as liveMap.ts asks. */
-function drawn(hz: number, seconds = 2, waver = 0): number[] {
+ * the map is drawn on with the game handed `rate` frames a second, as liveMap.ts asks. */
+function drawn(hz: number, rate: number, seconds = 2, waver = 0): number[] {
   const clock = displayClock()
   let last = -Infinity
   const at: number[] = []
   for (let tick = 0; tick < hz * seconds; tick++) {
     const now = ((tick + (tick % 2 ? waver : -waver)) * 1000) / hz
     const frameMs = clock.tick(now)
-    if (!mapFrameDue(now, last, frameMs)) continue
+    if (!mapFrameDue(now, last, frameMs, rate)) continue
     last = now
     at.push(now)
   }
@@ -19,65 +19,52 @@ function drawn(hz: number, seconds = 2, waver = 0): number[] {
 }
 
 /** The display frames from each one drawn on to the next. */
-function apart(hz: number, waver = 0): Set<number> {
-  const at = drawn(hz, 2, waver)
+function apart(hz: number, rate: number, waver = 0): Set<number> {
+  const at = drawn(hz, rate, 2, waver)
   return new Set(at.slice(1).map((time, i) => Math.round(((time - at[i]) * hz) / 1000)))
 }
 
-describe('the map drawn evenly, never fewer than 70 a second', () => {
-  it('on every frame of a display up to twice that', () => {
-    for (const hz of [50, 60, 74, 75, 90, 100, 120, 139]) {
-      expect(apart(hz), `${hz} Hz`).toEqual(new Set([1]))
-      expect(apart(hz, 0.1), `${hz} Hz, wavering`).toEqual(new Set([1]))
+/** How many the map is drawn a second. */
+function pace(hz: number, rate: number): number {
+  return hz / [...apart(hz, rate)][0]
+}
+
+describe('the map drawn at the rate the game is handed frames', () => {
+  it('on every frame of a display no faster than it', () => {
+    for (const hz of [30, 50, 60, 75]) {
+      expect(apart(hz, 60), `${hz} Hz`).toEqual(new Set([1]))
+      expect(apart(hz, 60, 0.1), `${hz} Hz, wavering`).toEqual(new Set([1]))
     }
   })
 
-  it('on every 2nd, 3rd... of a faster one, evenly and at least 70 a second', () => {
+  it('on every 2nd, 3rd... of a faster one, evenly and at that rate', () => {
     for (const [hz, every] of [
+      [120, 2],
       [144, 2],
-      [165, 2],
-      [180, 2],
-      [240, 3],
-      [360, 5],
+      [165, 3],
+      [240, 4],
+      [360, 6],
     ] as const) {
-      expect(apart(hz), `${hz} Hz`).toEqual(new Set([every]))
-      expect(apart(hz, 0.1), `${hz} Hz, wavering`).toEqual(new Set([every]))
-      expect(hz / every).toBeGreaterThanOrEqual(LEAST_PACE)
+      expect(apart(hz, 60), `${hz} Hz`).toEqual(new Set([every]))
+      expect(apart(hz, 60, 0.1), `${hz} Hz, wavering`).toEqual(new Set([every]))
+      // Within 15% of the rate, not far short of it.
+      expect(pace(hz, 60), `${hz} Hz`).toBeGreaterThanOrEqual(60 * 0.85)
     }
   })
 
-  it("never at exactly 60 a second, which the host's 60 a second would fall out of step with", () => {
-    // Every 2nd frame at 120 Hz, every 3rd at 180, 4th at 240: the same pace as the host's, a different phase.
-    for (const hz of [120, 180, 240]) expect(1000 / ((1000 / hz) * framesApart(1000 / hz))).toBeGreaterThan(60)
+  it('on every frame where the next pace would fall short of it (90 Hz with 60 a second)', () => {
+    expect(apart(90, 60)).toEqual(new Set([1]))
+    expect(pace(90, 60)).toBe(90)
   })
 
-  it('gives the host a new map frame in every one of its 60 a second, whatever its phase', () => {
-    // The host (crates/host capture.rs, Mailbox): every display frame captured a millisecond after it's shown (the
-    // owner's Windows 10 delivers them all, changed or not), the newest sent when due, a 60th of a second apart,
-    // 1.5 ms early at most.
-    const handed = (hz: number, phase: number) => {
-      const map = drawn(hz, 3, 0.1)
-      const arrivals: [number, number][] = []
-      for (let tick = Math.ceil((1000 * hz) / 1000); tick < 3 * hz; tick++) {
-        const shown = ((tick + (tick % 2 ? 0.1 : -0.1)) * 1000) / hz
-        const newest = map.filter((time) => time <= shown).at(-1) ?? 0
-        arrivals.push([shown + 1, newest])
-      }
-      const sent: number[] = []
-      let due = 1000 + phase
-      let waiting: number | null = null
-      let next = 0
-      for (let t = 1000; t < 3000; t += 0.25) {
-        while (next < arrivals.length && arrivals[next][0] <= t) waiting = arrivals[next++][1]
-        if (waiting === null || t + 1.5 < due) continue
-        sent.push(waiting)
-        waiting = null
-        due = t >= due + 1000 / 60 ? t + 1000 / 60 : due + 1000 / 60
-      }
-      return sent.filter((frame, i) => i > 0 && frame !== sent[i - 1]).length / (sent.length - 1)
-    }
-    for (const hz of [60, 75, 120, 144, 165, 180, 240]) {
-      for (let phase = 0; phase < 1000 / 60; phase += 0.5) expect(handed(hz, phase), `${hz} Hz, phase ${phase}`).toBe(1)
+  it('on every frame at any display rate when the setting follows the display', () => {
+    for (const hz of [60, 90, 144, 165, 240]) expect(apart(hz, 0), `${hz} Hz`).toEqual(new Set([1]))
+  })
+
+  it('slower with 30 a second, still within 15% of it', () => {
+    for (const hz of [60, 90, 120, 144, 165]) {
+      expect(pace(hz, 30), `${hz} Hz`).toBeGreaterThanOrEqual(30 * 0.85)
+      expect(pace(hz, 30), `${hz} Hz`).toBeLessThanOrEqual(30 * 1.15)
     }
   })
 
@@ -88,6 +75,12 @@ describe('the map drawn evenly, never fewer than 70 a second', () => {
   })
 
   it('draws at once after a pause', () => {
-    expect(mapFrameDue(5000, 100, 1000 / 144)).toBe(true)
+    expect(mapFrameDue(5000, 100, 1000 / 144, 60)).toBe(true)
+  })
+
+  it('knows the frames apart at a display frame of a 165 Hz display', () => {
+    expect(framesApart(1000 / 165, 60)).toBe(3)
+    expect(framesApart(1000 / 165, 30)).toBe(6)
+    expect(framesApart(1000 / 165, 0)).toBe(1)
   })
 })

@@ -1,24 +1,25 @@
 /**
- * How often the map is drawn: on every display frame, or every 2nd, 3rd... on a fast display, evenly, and never
- * fewer than [`LEAST_PACE`] a second. The host hands the game the page's frames at the Screen Refresh Rate's
- * (60 a second, 30, or every one of them when it follows the display: crates/host capture.rs): only a map drawn
- * evenly and more often than that has a new frame in every one it hands over. Capped at 60 itself (a frame a
- * 60th of a second on from the last, 4 of 5 at 75 Hz), the map's frames and the host's fell on different display
- * frames, and the game got as few as 45 new map frames a second at 75 Hz, 36 at 144 Hz, held up to 40 ms (owner
- * 2026-11-12: "moving like steps", even on an RTX 4080; the map drew each in 1-2 ms). Measured by simulating the
- * two clocks: drawn evenly at 70 a second or more, 60 new frames reach the game at every display rate, its
- * frames' timing wavering by 2 ms; drawn evenly at exactly 60 (every 2nd at 120 Hz), as few as 47.
+ * How often the map is drawn: at the rate the host hands the game the page's frames (Settings › Display &
+ * Performance › Screen Refresh Rate: 60 a second, 30, or every display frame when it follows the display —
+ * crates/host capture.rs), on every display frame on a display no faster than that and every 2nd, 3rd... on a
+ * faster one, evenly. Drawn faster than that, the frames the host takes are up to one older than the last and the
+ * map moves in steps the eye catches (owner 2026-12-09: the map stepping through a zoom in the cab's card and in
+ * its app, a 165 Hz display and 82 frames a second drawn beside the 55 a second Windows' capture handed over;
+ * measured, 2026-12-03: the page itself at 165 a second, the map 84, the handoff 20–55). Drawn at that pace, each
+ * frame taken is one the map just drew. Where rounding to a slower pace would fall clearly short of it (90 Hz with
+ * 60 a second: every 2nd is 45), every frame instead.
  */
 
-/** The fewest the map is drawn a second when it isn't drawn on every display frame. */
-export const LEAST_PACE = 70
 /** How many display frames' lengths the display's is measured over (the mean of their middle half: a frame the page
  * was late for doesn't move it, nor frames whose timing wavers either way). */
 const MEASURED = 32
 
-/** The display frames from one the map is drawn on to the next, at a display frame of `frameMs`. */
-export function framesApart(frameMs: number): number {
-  return Math.max(1, Math.floor(1000 / frameMs / LEAST_PACE))
+/** The display frames from one the map is drawn on to the next, at a display frame of `frameMs`, with the game
+ * handed at most `rate` frames a second (`0`: the display's own rate, every frame). */
+export function framesApart(frameMs: number, rate: number): number {
+  if (rate <= 0) return 1
+  const apart = Math.max(1, Math.round(1000 / frameMs / rate))
+  return 1000 / frameMs / apart < rate * 0.85 ? Math.max(1, apart - 1) : apart
 }
 
 /** The display's frame length, ms, from the times between the last display frames (`gaps`, newest last); a 60th
@@ -30,11 +31,11 @@ export function displayFrameMs(gaps: readonly number[]): number {
   return middle.reduce((sum, gap) => sum + gap, 0) / middle.length
 }
 
-/** Whether the display frame at `now` is one the map is drawn on, the map last drawn at `last` (ms): when
- * [`framesApart`] frames have gone by since (half a frame early is in time: a frame's timing wavers). After a pause,
- * at once. */
-export function mapFrameDue(now: number, last: number, frameMs: number): boolean {
-  return now - last >= (framesApart(frameMs) - 0.5) * frameMs
+/** Whether the display frame at `now` is one the map is drawn on, the map last drawn at `last` (ms), the game handed
+ * `rate` frames a second: when [`framesApart`] frames have gone by since (half a frame early is in time: a frame's
+ * timing wavers). After a pause, at once. */
+export function mapFrameDue(now: number, last: number, frameMs: number, rate: number): boolean {
+  return now - last >= (framesApart(frameMs, rate) - 0.5) * frameMs
 }
 
 /** The display's frames as they come: their lengths, kept for [`displayFrameMs`]. */

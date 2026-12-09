@@ -810,11 +810,11 @@ function place() {
     let since = 0
     frame = requestAnimationFrame(function step(now) {
       frame = requestAnimationFrame(step)
-      // At most the screen's own refresh rate (frameCap.ts): the game is handed no more, and each
-      // here redraws every 3D building in view (a player's log, 2026-10-27: the cab page's share up
-      // in towns).
+      // At most the rate the game is handed frames at (frameCap.ts): drawn faster, each frame taken is up to one
+      // older than the last and the zoom moves in steps the eye catches; and each drawing here redraws every 3D
+      // building in view (a player's log, 2026-10-27: the cab page's share up in towns).
       const frameMs = display.tick(now)
-      if (!mapFrameDue(now, lastFrame, frameMs)) return
+      if (!mapFrameDue(now, lastFrame, frameMs, handoffRate())) return
       // A parked truck and a settled camera leave the map as it was drawn: no frame for it to draw, and no GPU time
       // of the game's spent on it.
       const idle = left !== null && current.glide === null && !current.pressed && view(current, now) === left
@@ -839,6 +839,14 @@ function place() {
       left = view(current, now)
     })
   }
+}
+
+/** How often the game is handed a frame (Settings › Display & Performance › Screen Refresh Rate), which the map is
+ * drawn at: 0 where the setting follows the display, every frame. A map drawn faster than the handoff leaves it
+ * stepping (frameCap.ts). */
+function handoffRate(): number {
+  const rate = useCabin.getState().refreshRate
+  return rate === '30' ? 30 : rate === 'display' ? 0 : 60
 }
 
 /** How long the map may go without a frame while it shows nothing new, ms: what changes with time alone (the light
