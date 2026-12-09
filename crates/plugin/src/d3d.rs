@@ -10,8 +10,10 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HMODULE, HWND, RECT};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
@@ -107,6 +109,83 @@ static TEXTURES_DIRTY: AtomicBool = AtomicBool::new(false);
 
 /// How often (in presented frames) the texture table is rewritten to disk.
 const DUMP_EVERY_FRAMES: u64 = 300;
+
+/// The present probe (owner 2026-12-09: 「游戏只在显示west车机时切后台会降帧到8fps左右」, and the map's
+/// zoom stepping since the pages were paced): how long our work inside `Present` takes, summed per window, so
+/// that a game held at 8 fps says which of our calls the render thread was in. Written only by the render
+/// thread's `Present`, read by it once a window.
+static PROBE_WIN_MS: AtomicU64 = AtomicU64::new(0);
+static PROBE_FRAMES: AtomicU64 = AtomicU64::new(0);
+static PROBE_TOTAL_NS: AtomicU64 = AtomicU64::new(0);
+static PROBE_MAX_NS: AtomicU64 = AtomicU64::new(0);
+static PROBE_OVER: AtomicU64 = AtomicU64::new(0);
+static PROBE_SCREENS_NS: AtomicU64 = AtomicU64::new(0);
+static PROBE_KEYS_NS: AtomicU64 = AtomicU64::new(0);
+/// Over how many milliseconds a probe window runs (and so how often it says its line).
+const PROBE_EVERY_MS: u64 = 5000;
+/// A frame of the game's that our work held this long or longer is counted as a stall.
+const PROBE_STALL_NS: u64 = 20_000_000;
+
+/// Millisecond mark of the probe's first frame, its zero.
+fn probe_epoch() -> u64 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+/// Adds one frame's timings to the probe, and once a window says it: the game's frames a second as they came
+/// (a game in the background at 8 fps says what our work cost it), the worst frame, and the frame pickups that
+/// missed — then starts the next window.
+fn probe_frame(total: Duration, screens: Duration, keys: Duration) {
+    let now = probe_epoch();
+    let start = PROBE_WIN_MS.load(Ordering::Relaxed);
+    if start == 0 {
+        PROBE_WIN_MS.store(now, Ordering::Relaxed);
+        return;
+    }
+    let total_ns = total.as_nanos() as u64;
+    PROBE_FRAMES.fetch_add(1, Ordering::Relaxed);
+    PROBE_TOTAL_NS.fetch_add(total_ns, Ordering::Relaxed);
+    PROBE_SCREENS_NS.fetch_add(screens.as_nanos() as u64, Ordering::Relaxed);
+    PROBE_KEYS_NS.fetch_add(keys.as_nanos() as u64, Ordering::Relaxed);
+    PROBE_MAX_NS.fetch_max(total_ns, Ordering::Relaxed);
+    if total_ns >= PROBE_STALL_NS {
+        PROBE_OVER.fetch_add(1, Ordering::Relaxed);
+    }
+    if now.saturating_sub(start) < PROBE_EVERY_MS {
+        return;
+    }
+    // One window at a time: another frame can't say it twice.
+    if PROBE_WIN_MS
+        .compare_exchange(start, now, Ordering::Relaxed, Ordering::Relaxed)
+        .is_err()
+    {
+        return;
+    }
+    let frames = PROBE_FRAMES.swap(0, Ordering::Relaxed);
+    let totals = PROBE_TOTAL_NS.swap(0, Ordering::Relaxed);
+    let screens = PROBE_SCREENS_NS.swap(0, Ordering::Relaxed);
+    let keys = PROBE_KEYS_NS.swap(0, Ordering::Relaxed);
+    let worst = PROBE_MAX_NS.swap(0, Ordering::Relaxed);
+    let over = PROBE_OVER.swap(0, Ordering::Relaxed);
+    let (picked, missed, pick_ns) = crate::frame::take_probe();
+    let seconds = now.saturating_sub(start) as f64 / 1000.0;
+    let over_ms = |ns: u64| ns as f64 / 1_000_000.0;
+    log!(
+        "present probe: {:.1} fps over {seconds:.1} s; our work avg {:.1} ms, worst {:.1} ms, {over} over {} ms \
+         (screens {:.1} ms, keys {:.1} ms); frame pickups {:.1}/s (missed {missed} of {}); window {}",
+        frames as f64 / seconds,
+        totals as f64 / frames.max(1) as f64 / 1_000_000.0,
+        over_ms(worst),
+        PROBE_STALL_NS / 1_000_000,
+        over_ms(screens) / frames.max(1) as f64,
+        over_ms(keys) / frames.max(1) as f64,
+        picked as f64 / seconds,
+        picked + missed,
+        window_said(WINDOW_MODE.load(Ordering::Relaxed))
+    );
+    let _ = pick_ns;
+}
+
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 struct TexKey {
@@ -774,11 +853,16 @@ fn record_texture(desc: &D3D11_TEXTURE2D_DESC, initial_data: bool) {
 unsafe fn on_present(swapchain: *mut c_void) {
     // SAFETY: the game's live swap chain (the caller's contract).
     unsafe {
+        let started = Instant::now();
         let frame = FRAME.fetch_add(1, Ordering::Relaxed) + 1;
+        let screens_at = Instant::now();
         screens::on_frame(frame);
+        let screens = screens_at.elapsed();
         // The interaction key's toggle, then the keybinds (which may need it).
+        let keys_at = Instant::now();
         crate::input::on_frame();
         crate::keybinds::on_frame();
+        let keys = keys_at.elapsed();
         if let Some(bridge) = bridge::get() {
             bridge.plugin.heartbeat.store(frame, Ordering::Release);
         }
@@ -796,6 +880,7 @@ unsafe fn on_present(swapchain: *mut c_void) {
                 screens::log_stats();
             }
         }
+        probe_frame(started.elapsed(), screens, keys);
     }
 }
 

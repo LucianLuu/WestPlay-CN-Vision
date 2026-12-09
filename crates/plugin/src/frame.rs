@@ -5,6 +5,7 @@
 //! use, so a frame we could not pick up in time (contention) simply means showing the previous one.
 
 use std::sync::atomic::Ordering;
+use std::sync::atomic::AtomicU64;
 
 use westplay_shared::{FRAME_HEIGHT, FRAME_KEY, SCREEN_WIDTH, frame_texture_name};
 use windows::Win32::Foundation::E_INVALIDARG;
@@ -29,6 +30,21 @@ pub struct FrameSource {
     has_frame: bool,
 }
 
+/// The frame probe's counters (`d3d`'s present probe): frames picked up, takes that found the mutex held
+/// (nothing new to show this frame), and the time the render thread spent inside [`FrameSource::update`].
+static PROBE_PICKED: AtomicU64 = AtomicU64::new(0);
+static PROBE_MISSED: AtomicU64 = AtomicU64::new(0);
+static PROBE_NS: AtomicU64 = AtomicU64::new(0);
+
+/// The counters since the last call, and the time inside `update`: taken by the present probe once a window.
+pub fn take_probe() -> (u64, u64, u64) {
+    (
+        PROBE_PICKED.swap(0, Ordering::Relaxed),
+        PROBE_MISSED.swap(0, Ordering::Relaxed),
+        PROBE_NS.swap(0, Ordering::Relaxed),
+    )
+}
+
 impl FrameSource {
     /// Picks up a new frame if the app published one. Returns the latest frame (B8G8R8A8, typeless) and a
     /// version that changes with every new frame, or `None` when the app is not running or has not
@@ -43,6 +59,20 @@ impl FrameSource {
     ) -> Option<(ID3D11Texture2D, u64)> {
         // SAFETY: the device and context are the game's, alive through its frame (the caller's contract); the
         // shared texture is copied only while its keyed mutex is held, and released at once.
+        unsafe {
+            let at = std::time::Instant::now();
+            let answer = unsafe { self.update_inner(device, context) };
+            PROBE_NS.fetch_add(at.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            answer
+        }
+    }
+
+    /// [`Self::update`]'s body, so that the probe times it whole.
+    unsafe fn update_inner(
+        &mut self,
+        device: &ID3D11Device,
+        context: &ID3D11DeviceContext,
+    ) -> Option<(ID3D11Texture2D, u64)> {
         unsafe {
             let host = &bridge::get()?.host;
             if !bridge::host_alive() {
@@ -69,6 +99,10 @@ impl FrameSource {
                     let _ = mutex.ReleaseSync(FRAME_KEY);
                     self.last_sequence = sequence;
                     self.has_frame = true;
+                    PROBE_PICKED.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    // The app was mid-copy: this frame shows the previous one (the probe counts it).
+                    PROBE_MISSED.fetch_add(1, Ordering::Relaxed);
                 }
             }
             self.has_frame.then(|| (local.clone(), self.last_sequence))

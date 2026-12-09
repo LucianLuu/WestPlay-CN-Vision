@@ -119,10 +119,13 @@ const PACE_INSTALL: &str = r#"(() => {
   let fps = 0
   let next = 1
   let ticking = 0
+  let flushes = 0
+  let deferred = 0
   const pending = new Map()
   const raf = window.requestAnimationFrame.bind(window)
   const cancel = window.cancelAnimationFrame.bind(window)
   const flush = (now) => {
+    flushes++
     const list = [...pending.entries()]
     pending.clear()
     for (const [, cb] of list) {
@@ -140,6 +143,10 @@ const PACE_INSTALL: &str = r#"(() => {
       flush(now)
       due += min
       if (due < now - min) due = now + min
+    } else {
+      // A page frame was owed but skipped: the map's zoom is as even as these are few (the page's meter says how
+      // many came out of each line).
+      deferred++
     }
     if (!ticking && pending.size) ticking = raf(tick)
   }
@@ -171,6 +178,9 @@ const PACE_INSTALL: &str = r#"(() => {
       }
     } else if (slow) slow.remove()
   }
+  // What the pacer did, for the page's own meter (frameMeter.ts) to put in its report: the rate held, the
+  // frames run together, and those owed but skipped.
+  window.__westplayPacing = () => ({ fps, flushes, deferred })
 })()"#;
 
 /// The WebView2 browser processes this process started (their ids), to wait for them to go before starting

@@ -491,6 +491,20 @@ struct PageReport {
     /// The seconds each screen was shown.
     #[serde(default)]
     screens: std::collections::BTreeMap<String, u32>,
+    /// The gaps between its frames (ms): the middle one, the 95th, the worst, and the mean.
+    #[serde(default)]
+    mean: f64,
+    #[serde(default)]
+    p50: f64,
+    #[serde(default)]
+    p95: f64,
+    #[serde(default)]
+    max: f64,
+    /// The rate the host held it to (0: the display's) and the frames the hold skipped.
+    #[serde(default)]
+    pace: f64,
+    #[serde(default)]
+    deferred: f64,
 }
 
 /// The line with the page's frames in it (over `seconds`), those that came late, and the screens it showed, most
@@ -511,8 +525,23 @@ fn with_page(line: &str, report: Option<&PageReport>, seconds: f64) -> String {
             .collect::<Vec<_>>()
             .join(", ");
         let shown = if shown.is_empty() { String::new() } else { format!(", showing {shown}") };
+        // How even its frames came: a map's zoom is as even as these gaps are (owner 2026-12-09, the map stepped
+        // in the cab's card and in its app once the pages were paced).
+        let rhythm = if report.frames > 0.0 {
+            format!(
+                "; gaps {:.1} ms mean, {:.1} at the middle, {:.1} at the 95th, {:.1} worst; paced {} fps, {} skipped",
+                report.mean,
+                report.p50,
+                report.p95,
+                report.max,
+                if report.pace > 0.0 { format!("{:.0}", report.pace) } else { "the display's".to_owned() },
+                report.deferred
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "the page drew {:.0} frames a second ({:.0} of them late, 50 ms or more){shown}, ",
+            "the page drew {:.0} frames a second ({:.0} of them late, 50 ms or more){rhythm}{shown}, ",
             report.frames / seconds,
             report.slow
         )

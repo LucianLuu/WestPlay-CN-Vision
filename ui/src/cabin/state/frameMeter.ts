@@ -12,7 +12,25 @@ export interface FrameReport {
   slow: number
   /** The seconds each screen was shown (`maps`, `home`, `dashboard`, `off`, `truck`…). */
   screens: Record<string, number>
+  /** The gaps between its frames (ms), averaged: the page's own rhythm (a map's zoom steps where these are uneven). */
+  mean: number
+  /** Of those gaps, the middle one, the 95th and the worst. */
+  p50: number
+  p95: number
+  max: number
+  /** The rate the host holds this page to (0: the display's own), and how often the hold ran a frame late. */
+  pace: number
+  deferred: number
 }
+
+/** The pacer's own counts, as the host's script keeps them (`webview.rs` `PACE_INSTALL`). */
+interface Pacing {
+  fps: number
+  flushes: number
+  deferred: number
+}
+
+const pacing = () => (window as { __westplayPacing?: () => Pacing }).__westplayPacing?.()
 
 /** The screen the cab shows now, by name (an app by its own: `maps`). */
 export function screenName(): string {
@@ -21,6 +39,9 @@ export function screenName(): string {
   if (truckScreen) return 'truck'
   return routeKey(navigation.route).replace(/^app:/, '')
 }
+
+/** A gap in milliseconds, to a tenth: the line it goes in needs no more. */
+const round = (ms: number) => Math.round(ms * 10) / 10
 
 /**
  * The cab page's own frame clock, for the host's performance line (crates/host performance.rs): its animation
@@ -34,6 +55,10 @@ export function meterFrames(): () => void {
   let frames = 0
   let slow = 0
   let screens: Record<string, number> = {}
+  // The gaps between its frames since the last line, kept whole so the line can say how even they were.
+  let gaps: number[] = []
+  // The pacer's counts at the last line, to take the difference.
+  let pacingThen = { fps: 0, flushes: 0, deferred: 0 }
   // The loop counting now (each start is a new one; an older one stops at its next frame).
   let loop = 0
   let running = false
@@ -48,7 +73,10 @@ export function meterFrames(): () => void {
     const tick = (now: number) => {
       if (mine !== loop) return
       frames++
-      if (last !== null && now - last >= SLOW_MS) slow++
+      if (last !== null) {
+        gaps.push(now - last)
+        if (now - last >= SLOW_MS) slow++
+      }
       last = now
       requestAnimationFrame(tick)
     }
@@ -60,10 +88,28 @@ export function meterFrames(): () => void {
   }
   const taker = window as { westplayReport?: () => FrameReport }
   taker.westplayReport = () => {
-    const report = { frames, slow, screens }
+    // Percentiles off a sorted copy: a page at 60 fps evenly has them all at 16.7 ms, one paced in skipping
+    // steps shows the long ones here.
+    const sorted = [...gaps].sort((a, b) => a - b)
+    const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0
+    const mean = sorted.length === 0 ? 0 : sorted.reduce((sum, gap) => sum + gap, 0) / sorted.length
+    const now = pacing() ?? { fps: 0, flushes: 0, deferred: 0 }
+    const report: FrameReport = {
+      frames,
+      slow,
+      screens,
+      mean: round(mean),
+      p50: round(at(0.5)),
+      p95: round(at(0.95)),
+      max: round(sorted[sorted.length - 1] ?? 0),
+      pace: now.fps,
+      deferred: Math.max(0, now.deferred - pacingThen.deferred),
+    }
     frames = 0
     slow = 0
     screens = {}
+    gaps = []
+    pacingThen = now
     return report
   }
   follow(useLive.getState().telemetry !== null)
