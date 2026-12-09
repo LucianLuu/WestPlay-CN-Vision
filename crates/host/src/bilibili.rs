@@ -1378,6 +1378,13 @@ impl Bilibili {
 
     /// Passes a command on to Bilibili's page (held until it's there).
     fn pass(&self, command: &Command) -> windows::core::Result<()> {
+        // Which video the app asks to play, part and all: a series' 选集 is picked here, and the log is the only
+        // place that says whether the app asked for the one picked (owner 2026-12-09: 选集点了不跳转).
+        if let Command::Load { video, part, start } = command {
+            let part = part.map(|part| format!(", part {part}")).unwrap_or_default();
+            let start = start.map(|start| format!(", from {start:.0} s")).unwrap_or_default();
+            log!("[bilibili] asked for {video}{part}{start}");
+        }
         match self.outbox.borrow_mut().send(command) {
             Some(message) => self.view.post_json(&message),
             None => Ok(()),

@@ -868,7 +868,9 @@ impl OffscreenWebView {
             };
             let host = host_of(&address);
             if success.as_bool() {
-                log!("[{name}] page loaded ({host})");
+                // The whole address, path and all: which page a navigation landed on is what a series' 选集
+                // turns on (an episode's page reports its season, so only the address says which plays).
+                log!("[{name}] page loaded ({host}) {}", address.split('#').next().unwrap_or(&address));
             } else {
                 let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                 // SAFETY: as above; `status` is a local it writes.

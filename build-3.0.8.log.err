@@ -9,6 +9,7 @@ warning: function `is_in_use` is never used
 
 warning: `westplay-setup` (lib) generated 1 warning
    Compiling westplay-app v3.0.8 (D:\WestPlay-dev\merge\app)
+   Compiling westplay-host v3.0.8 (D:\WestPlay-dev\merge\crates\host)
 warning: unused import: `self`
   --> crates\host\src\qq_music.rs:13:23
    |
@@ -230,7 +231,7 @@ warning: constant `ASK_FALLBACK` is never used
    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `westplay-app` (bin "westplay") generated 1 warning
-    Finished `release` profile [optimized] target(s) in 5m 18s
+    Finished `release` profile [optimized] target(s) in 6m 58s
        Built application at: D:\WestPlay-dev\merge\target\release\westplay.exe
         Info Patching D:\WestPlay-dev\merge\target\release\westplay.exe with bundle type information: nsis
         Info Target: x64
