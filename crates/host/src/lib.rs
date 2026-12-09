@@ -388,9 +388,12 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
         log!("the cab is drawn on {}", graphics::name_of(luid, &adapters).unwrap_or_default());
     }
     let webview = OffscreenWebView::new(&stage, config.width, config.height, &config.data_dir.join("webview2"))?;
-    // Its own rate on the stage, not the screen's setting: the map in it draws at least 70 frames a second, that a
-    // frame arriving from it may be newer than the one before in each the host sends (maps/frameCap.ts).
-    webview.keep_own_rate();
+    // Paced at the Screen Refresh Rate's, like the companion's pages: the rate the host hands the game frames at is
+    // the rate the map draws at now (maps/frameCap.ts), so a hand-over finds the frame it just drew, and the page
+    // costs the GPU no more than the game's own share can spare it. (Its own rate was kept from 2026-12-08 to
+    // 2026-12-09, when the map drew faster than the hand-over: at 165 a second it took 6% of a graphics card the game
+    // was already holding 89% of, and the map fell to 28 frames a second in towns — owner 2026-12-09, the zoom
+    // stepping with Wallpaper Engine closed.)
     stage.add(&webview, true)?;
     startup::mark("host: cabin browser (WebView2) ready");
     // The player's own folders are mapped before the page is asked for. Asked for afterwards, the page can load
