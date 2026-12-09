@@ -4623,6 +4623,9 @@ mod tests {
             language: Some("tr_tr".into()),
             time_zones: true,
             mph: Some(true),
+            // Nothing carried over from a previous game (the bus schedule and its stops come from the plugin).
+            bus: None,
+            stops: None,
         };
         assert_eq!(
             super::player_messages_for(&player),

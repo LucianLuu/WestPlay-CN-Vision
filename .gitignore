@@ -78,3 +78,6 @@ __pycache__/
 /tools/scripts/rebuild_companion_css.py
 /tools/scripts/accounts_services.py
 /tools/scripts/verify_158.py
+
+# The build script's own logs (they carry the machine's paths, not the code)
+build-*.log.err

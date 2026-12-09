@@ -570,6 +570,14 @@ fn cut(text: &mut String, most: usize) {
     }
 }
 
+/// `text` cut to `most` characters, and empty read as none at all (the page says `""` for what it hasn't).
+fn keep(text: &mut Option<String>, most: usize) {
+    cut(text.get_or_insert_with(String::new), most);
+    if text.as_deref().is_some_and(str::is_empty) {
+        *text = None;
+    }
+}
+
 /// What Bilibili's page said (how the player plays, an answer, whether it's signed in), or whether the
 /// sign-in window is open.
 #[derive(Debug, PartialEq)]
@@ -815,6 +823,12 @@ pub struct Detail {
     /// Its parts, in order: a one-part video is a list of one.
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// A series' or a film's own score ("9.7"), as its page shows it; none for a video.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<String>,
+    /// The season a series' episodes belong to (`ss47836`), for the app to remember it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<String>,
 }
 
 /// One part of a video (a series' own episode): its number, its `cid` (the page plays that), its title and
@@ -829,6 +843,23 @@ pub struct Part {
     pub title: String,
     #[serde(default)]
     pub duration: String,
+    /// The episode's own line above its title ("水柱·富冈义勇的痛楚"), for a series' parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// Bilibili's own badge for it ("会员": only a paying account plays it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<String>,
+    /// The id the app loads this part by (`ep830494`), for a series' episodes.
+    ///
+    /// The page works it out (`bilibili.js` `pgcDetail`) and the app presses the 选集 with it
+    /// (`Player.tsx` `onPart(one.page, one.episode)`); kept here so it survives the host, which
+    /// reads the page's report into this struct and gives it to the app again (owner 2026-12-09:
+    /// 选集点了集数不跳转 — the field was dropped here, so the app only ever had the season).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode: Option<String>,
+    /// Whether this is the one playing (the season's page says which).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playing: Option<bool>,
 }
 
 /// A channel as the Bilibili app shows it: its id, name and pictures, and Bilibili's own texts for it
@@ -1022,6 +1053,18 @@ impl Answer {
             for part in &mut detail.parts {
                 cut(&mut part.title, 120);
                 cut(&mut part.duration, 20);
+                // Its own line and badge: text of its own, kept short, empty read as none.
+                keep(&mut part.subtitle, 80);
+                keep(&mut part.badge, 80);
+                // The id the 选集 presses: an episode's own, or none (the list then plays its number).
+                if part.episode.as_deref().is_some_and(|episode| !is_video_id(episode)) {
+                    part.episode = None;
+                }
+            }
+            keep(&mut detail.score, 40);
+            keep(&mut detail.season, 40);
+            if detail.season.as_deref().is_some_and(|season| !is_video_id(season)) {
+                detail.season = None;
             }
         }
         if self.profile.as_ref().is_some_and(|profile| !is_channel_id(&profile.mid)) {
@@ -1261,6 +1304,13 @@ impl Bilibili {
 
     /// Carries out the page's command (`Close` is the caller's: [`Bilibili::close`]).
     pub fn command(&self, command: &Command) -> windows::core::Result<()> {
+        // Which video the app asks to play, part and all: a series' 选集 is picked here, and the log is the only
+        // place that says whether the app asked for the one picked (owner 2026-12-09: 选集点了不跳转).
+        if let Command::Load { video, part, start } = command {
+            let part = part.map(|part| format!(", part {part}")).unwrap_or_default();
+            let start = start.map(|start| format!(", from {start:.0} s")).unwrap_or_default();
+            log!("[bilibili] asked for {video}{part}{start}");
+        }
         match command {
             Command::Show { x, y, width, height, crop } => {
                 self.pass(&Command::Crop { on: *crop })?;
@@ -1378,13 +1428,6 @@ impl Bilibili {
 
     /// Passes a command on to Bilibili's page (held until it's there).
     fn pass(&self, command: &Command) -> windows::core::Result<()> {
-        // Which video the app asks to play, part and all: a series' 选集 is picked here, and the log is the only
-        // place that says whether the app asked for the one picked (owner 2026-12-09: 选集点了不跳转).
-        if let Command::Load { video, part, start } = command {
-            let part = part.map(|part| format!(", part {part}")).unwrap_or_default();
-            let start = start.map(|start| format!(", from {start:.0} s")).unwrap_or_default();
-            log!("[bilibili] asked for {video}{part}{start}");
-        }
         match self.outbox.borrow_mut().send(command) {
             Some(message) => self.view.post_json(&message),
             None => Ok(()),
@@ -1895,6 +1938,36 @@ mod tests {
         // How the player plays is not an answer.
         let state = r#"{"video":"BV1GJ411x7h7","title":"t","author":"a","live":false,"state":1,"time":1,"duration":2,"volume":3,"ad":false}"#;
         assert!(matches!(read_report(state), Some(Report::State(_))));
+    }
+
+    #[test]
+    fn keeps_the_episodes_a_series_plays_its_parts_by() {
+        // `bilibili.js` `pgcDetail` names each part's own id (`ep830494`) so the app's 选集 can go to it, and
+        // the host reads the page's report into `Part` and hands it to the app again: a field dropped here left
+        // the app with the season alone, so pressing a 选集 episode loaded the season it was already on and
+        // played on from where it was (owner 2026-12-09: 选集点了集数不跳转 — the log showed a load of `ss26305`
+        // right after the press).
+        let message = r#"{"answer":1,
+            "detail":{"video":"ss26305","title":"t","desc":"d","channel":"c","pubdate":"p","views":"v",
+              "likes":"l","coins":"c","favorites":"f","danmaku":"d","score":"9.7","season":"ss26305",
+              "parts":[
+                {"page":1,"cid":11,"title":"第1话","duration":"24:00","subtitle":"水柱","badge":"会员",
+                 "episode":"ep830494","playing":true},
+                {"page":2,"cid":12,"title":"第2话","duration":"24:00","episode":"javascript:x"},
+                {"page":3,"cid":13,"title":"第3话","duration":"24:00","episode":"ep830496","badge":""}]}}"#;
+        let Some(Report::Answer(answer)) = read_report(message) else { panic!("the answer") };
+        let value: serde_json::Value = serde_json::from_str(&answer_message(&answer.sound())).unwrap();
+        let detail = &value["detail"];
+        assert_eq!((detail["score"].as_str(), detail["season"].as_str()), (Some("9.7"), Some("ss26305")));
+        let parts = detail["parts"].as_array().unwrap();
+        // Each part's own episode: kept, and an id that isn't one dropped (that part plays by its number).
+        let episodes: Vec<Option<&str>> = parts.iter().map(|part| part["episode"].as_str()).collect();
+        assert_eq!(episodes, [Some("ep830494"), None, Some("ep830496")]);
+        assert_eq!(parts[0]["playing"].as_bool(), Some(true));
+        assert!(parts[1]["playing"].is_null());
+        assert_eq!((parts[0]["subtitle"].as_str(), parts[0]["badge"].as_str()), (Some("水柱"), Some("会员")));
+        // An empty badge is none at all.
+        assert!(parts[2]["badge"].is_null());
     }
 
     #[test]
