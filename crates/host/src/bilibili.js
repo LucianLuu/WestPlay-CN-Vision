@@ -781,9 +781,16 @@
    */
   const differentEpisode = (here, asked) => {
     const isEpisode = (id) => /^ep\d+$/.test(id || '')
-    if (isEpisode(here) && isEpisode(asked)) return here !== asked
-    // A season's id is not an episode: it means "the one this page plays", which is what's here.
-    return false
+    if (!isEpisode(asked)) return false
+    if (isEpisode(here)) return here !== asked
+    // An episode's page reports its season (`current()`), so the season alone can't say which one plays: the
+    // address does (`/bangumi/play/ep830494`), and behind it the canonical link and the page's own data. Taken
+    // for "the one this page plays", every other episode of the season counted as the same watch and `watch()`
+    // only played what was already there — 选集 went nowhere (owner 2026-07-…, 2026-12-09: 番剧和影视点集数不
+    // 跳转). Nothing saying which plays: the asked one is another.
+    const leaf = (location.pathname.match(/\/bangumi\/play\/(ep\d+)/) || [])[1]
+    const playing = leaf || canonicalEpisode()
+    return playing ? playing !== asked : true
   }
 
   /**
