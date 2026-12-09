@@ -1340,7 +1340,7 @@ function PlaylistThumbnail({ playlist }: { playlist: KnownPlaylist }) {
     <span className="yt-stack">
       <span className="yt-thumb">
         {playlist.thumbnail ? (
-          <img src={playlist.thumbnail} alt="" loading="lazy" />
+          {playlist.thumbnail && <img src={playlist.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />}
         ) : (
           <span className="yt-thumb-blank" />
         )}
@@ -1367,7 +1367,7 @@ function ChannelPage({
       layout="grid"
       header={
         <div className="yt-channel-head">
-          {channel.banner && <img className="yt-banner" src={channel.banner} alt="" />}
+          {channel.banner && <img className="yt-banner" src={channel.banner} alt="" referrerPolicy="no-referrer" />}
           <div className="yt-channel-who">
             <ChannelAvatar channel={channel} large />
             <div className="yt-channel-text">
@@ -1648,7 +1648,9 @@ function ChannelAvatar({
 }) {
   const className = large ? 'yt-avatar large' : 'yt-avatar'
   return channel.avatar ? (
-    <img className={className} src={channel.avatar} alt="" loading="lazy" />
+    // No referrer: Bilibili's image hosts answer 403 to any Referer but its own (owner 2026-12-09: 首页各个
+    // 视频 up 的头像都加载不出来 — thumbnails worked, they had this, the faces hadn't).
+    <img className={className} src={channel.avatar} alt="" loading="lazy" referrerPolicy="no-referrer" />
   ) : (
     <span className={`${className} blank`}>{channel.name.slice(0, 1).toLocaleUpperCase()}</span>
   )
@@ -1673,7 +1675,8 @@ export function Thumbnail({ video, progress = 0 }: { video: YouTubeVideo; progre
 /** The channel's round picture (its initial without one). */
 function Avatar({ video }: { video: YouTubeVideo }) {
   return video.avatar ? (
-    <img className="yt-avatar" src={video.avatar} alt="" loading="lazy" />
+    // No referrer, for the reason `ChannelAvatar` gives.
+    <img className="yt-avatar" src={video.avatar} alt="" loading="lazy" referrerPolicy="no-referrer" />
   ) : (
     <span className="yt-avatar blank">{video.channel.slice(0, 1).toLocaleUpperCase()}</span>
   )

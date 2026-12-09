@@ -124,7 +124,7 @@ export function VideoHole({ className, crop = false }: { className: string; crop
   // The thumbnail, under the picture (cut out with the page while the picture shows).
   return (
     <span ref={frame} className={className}>
-      {thumbnail && <img src={thumbnail} alt="" />}
+      {thumbnail && <img src={thumbnail} alt="" referrerPolicy="no-referrer" />}
     </span>
   )
 }
