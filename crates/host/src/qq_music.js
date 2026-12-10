@@ -502,17 +502,23 @@
     }
     // 320 kbps first, the 128 kbps file as the fallback (owner 2026-12-10: every song had been played
     // at `M500`, 128 k, and nothing ever asked for better). A song the account only has rights to at
-    // the lower one answers the better file with `result` 104003 and no `purl` — no error, just no
-    // stream — so the ask goes again, lower, and only a real stream is worth the swap.
+    // the lower one answers the better file without a stream (`result` 104003) — no error, just
+    // nothing — so the same ask goes again, lower; only a stream with `result` 0 is taken as one.
+    const stream = (answer) => answer.result === 0 && answer.purl
     const best = await ask(`M800${mid}${mid}.mp3`)
     let answered = best
-    if (!best.purl) {
+    if (!stream(best)) {
       const lower = await ask(`M500${mid}${mid}.mp3`)
-      if (lower.purl) {
+      if (stream(lower)) {
         // Said once, for the songs that had to take it: the file's own name is the quality.
         post({ qqProbe: `320 k not given (result ${best.result}): playing ${lower.filename || 'the 128 k file'}` })
         answered = lower
       }
+    }
+    // Asked for the 320 k file, answered with another: the site's own quiet downgrade, said once (the
+    // file's name is the quality, so this is the line that tells a 128 k stream from a 320 k one).
+    if (stream(answered) && answered === best && String(best.filename) && !String(best.filename).startsWith('M800')) {
+      post({ qqProbe: `320 k asked, given ${best.filename}` })
     }
     return [answered]
   }
