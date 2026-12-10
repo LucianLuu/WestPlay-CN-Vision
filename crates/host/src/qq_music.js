@@ -500,25 +500,39 @@
       const host = String((found.sip ?? [])[0] ?? '').replace(/^http:\/\//, 'https://')
       return { result: info.result ?? 0, purl: info.purl ?? '', filename: info.filename ?? '', sip: host }
     }
-    // 320 kbps first, the 128 kbps file as the fallback (owner 2026-12-10: every song had been played
-    // at `M500`, 128 k, and nothing ever asked for better). A song the account only has rights to at
-    // the lower one answers the better file without a stream (`result` 104003) — no error, just
-    // nothing — so the same ask goes again, lower; only a stream with `result` 0 is taken as one.
+    // The ladder, best file first (owner 2026-12-10: every song had been played at `M500`, 128 k, and
+    // nothing ever asked for better; then "is 320 k the most that can be asked for" — it is not, the
+    // same ask takes the lossless `F000` file too). A song the account holds no rights to at a rung
+    // answers it without a stream (`result` 104003) — no error, just nothing — so the same ask goes
+    // again, one rung lower; only a stream with `result` 0 and an address is taken as one.
     const stream = (answer) => answer.result === 0 && answer.purl
-    const best = await ask(`M800${mid}${mid}.mp3`)
-    let answered = best
-    if (!stream(best)) {
-      const lower = await ask(`M500${mid}${mid}.mp3`)
-      if (stream(lower)) {
-        // Said once, for the songs that had to take it: the file's own name is the quality.
-        post({ qqProbe: `320 k not given (result ${best.result}): playing ${lower.filename || 'the 128 k file'}` })
-        answered = lower
+    const rungs = [
+      { file: `F000${mid}${mid}.flac`, name: 'F000', said: 'the lossless file' },
+      { file: `M800${mid}${mid}.mp3`, name: 'M800', said: 'the 320 k file' },
+      { file: `M500${mid}${mid}.mp3`, name: 'M500', said: 'the 128 k file' },
+    ]
+    let answered = null
+    let took = null
+    const refused = []
+    for (const rung of rungs) {
+      const answer = await ask(rung.file)
+      if (stream(answer)) {
+        answered = answer
+        took = rung
+        break
       }
+      refused.push(`${rung.name} ${answer.result}`)
+      answered = answer
     }
-    // Asked for the 320 k file, answered with another: the site's own quiet downgrade, said once (the
+    // Said once, only for the songs that had to take a lower rung: the file's own name is the quality,
+    // and the rung the site refused is what tells a rights matter from a file that isn't there.
+    if (took && took !== rungs[0]) {
+      post({ qqProbe: `${rungs[0].said} not given (${refused.join(', ')}): playing ${answered.filename || took.said}` })
+    }
+    // Asked for a rung and answered with another file: the site's own quiet downgrade, said once (the
     // file's name is the quality, so this is the line that tells a 128 k stream from a 320 k one).
-    if (stream(answered) && answered === best && String(best.filename) && !String(best.filename).startsWith('M800')) {
-      post({ qqProbe: `320 k asked, given ${best.filename}` })
+    if (took && String(answered.filename) && !String(answered.filename).startsWith(took.name)) {
+      post({ qqProbe: `${took.said} asked, given ${answered.filename}` })
     }
     return [answered]
   }
