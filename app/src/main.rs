@@ -58,6 +58,36 @@ struct SettingsStore {
 /// (`companion_ready`), so it never shows blank while the page loads; after this long it shows anyway.
 const SHOW_ANYWAY: Duration = Duration::from_secs(8);
 
+/// The companion's size in CSS pixels: what `tauri.conf.json` asks for, and the box its page lays itself
+/// out in (its columns and the screen it turns aside are drawn for 900x600).
+const COMPANION_SIZE: (f64, f64) = (900.0, 600.0);
+
+/// Keeps the companion at `COMPANION_SIZE` **logical** pixels, whichever screen scale Windows has.
+///
+/// The page is laid out in CSS pixels, so the window's scale factor divides its width for the page: a
+/// 900-pixel window is a 900-pixel viewport at 100% and only 600 at 150%. Windows 11's built-in scaling on
+/// a 4K screen is 150%, and there the window has been coming out at `tauri.conf.json`'s numbers in *physical*
+/// pixels — the page, made for 900x600, lost a third of its width, its right column cut off. Sizing it by hand
+/// (and again whenever the scale changes, a window moved to another screen) keeps the viewport the size the
+/// page was drawn for.
+fn fit_companion(window: &WebviewWindow) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (mut width, mut height) = COMPANION_SIZE;
+    // A screen with no room for it at this scale (a 1366-wide laptop at 150%): as much as fits, so the window
+    // stays on the screen rather than hanging off it.
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let screen = monitor.size().to_logical::<f64>(scale);
+        width = width.min(screen.width);
+        height = height.min(screen.height);
+    }
+    let now = window.inner_size().map(|size| size.to_logical::<f64>(scale)).ok();
+    if now.is_some_and(|now| (now.width - width).abs() < 1.0 && (now.height - height).abs() < 1.0) {
+        return;
+    }
+    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)));
+    westplay_host::log!("[window] the companion sized {width:.0}x{height:.0} at a {scale:.2} scale: its page, {width:.0}x{height:.0}");
+}
+
 /// The tray menu's two items, kept so the page can relabel them in its own language
 /// (`set_tray_words`, which 3.0's companion calls). `None` until the tray is built.
 #[derive(Default)]
@@ -667,6 +697,10 @@ fn main() {
             // Windows 的缩放改了（换显示器、系统设置），或者窗口被系统改了大小：裁剪区域要按新的
             // 尺寸重算，否则旧的圆角区域还在，多出来的部分就被裁掉了。
             if let tauri::WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
+                // 页面按 CSS 像素排版：缩放变了，窗口的物理尺寸要跟着重算，视口才还是 900x600。
+                if let Some(main) = window.app_handle().get_webview_window("main") {
+                    fit_companion(&main);
+                }
                 if let Ok(hwnd) = window.hwnd() {
                     westplay_host::window_corner::apply(hwnd.0 as isize, *scale_factor);
                 }
@@ -690,6 +724,11 @@ fn main() {
             westplay_host::startup::mark("app: window set up");
     // 无边框 + 透明之后，窗口本身还是矩形，四角透出来的是桌面。把它裁成圆角矩形（半径和
     // UI 的 --screen-radius 对齐，见 crates/host/src/window_corner.rs）。
+    // 先按逻辑像素把窗口摆对（高 DPI 下配置里的 900x600 会落成物理像素，页面视口被压成 600x400，
+    // 右边一整列被裁掉），再按它的实际尺寸裁圆角。
+    if let Some(window) = app.get_webview_window("main") {
+        fit_companion(&window);
+    }
     if let Some(window) = app.get_webview_window("main") {
         // 圆角按窗口当前的缩放比例算（见 crates/host/src/window_corner.rs）：Windows 的缩放
         // 设置改了、或者窗口换了显示器，圆角跟着一起变，不会留下旧尺寸的裁剪区域。
