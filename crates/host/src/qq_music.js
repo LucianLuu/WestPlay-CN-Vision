@@ -478,33 +478,43 @@
    * pay-walled song from a broken one).
    */
   const streamAnswer = async (mid) => {
-    const found = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
-      guid: '10000',
-      songmid: [mid],
-      songtype: [0],
-      // The file's own name: without it the site reads the request as an account with no rights
-      // (`result` 104003, what VIP songs answered to the layer's way of asking).
-      filename: [`M500${mid}${mid}.mp3`],
-      // The asking account (`wxuin` on a WeChat login: its cookies have no `uin`, and a stream
-      // asked as `'0'` came back as nobody's).
-      uin: accountUin() || '0',
-      loginflag: 1,
-      platform: '20',
-    })
-    const info = (found.midurlinfo ?? [])[0] ?? {}
-    // The site names its CDNs with `http://` only, and this page is `https://` — a stream asked
-    // over `http://` from an `https://` document is refused as mixed content before a byte of it is
-    // read (owner 2026-11-27: "放不了"). The same hosts answer `https://`; that is what is used.
-    const host = String((found.sip ?? [])[0] ?? '').replace(/^http:\/\//, 'https://')
-    return [
-      {
-        result: info.result ?? 0,
-        purl: info.purl ?? '',
-        filename: info.filename ?? '',
-        // The CDN the site names, so the page needn't guess one.
-        sip: host,
-      },
-    ]
+    const ask = async (filename) => {
+      const found = await musicu('vkey.GetVkeyServer', 'CgiGetVkey', {
+        guid: '10000',
+        songmid: [mid],
+        songtype: [0],
+        // The file's own name: without it the site reads the request as an account with no rights
+        // (`result` 104003, what VIP songs answered to the layer's way of asking). It is also which
+        // quality is asked for (`M800` 320 kbps, `M500` 128), and what comes back.
+        filename: [filename],
+        // The asking account (`wxuin` on a WeChat login: its cookies have no `uin`, and a stream
+        // asked as `'0'` came back as nobody's).
+        uin: accountUin() || '0',
+        loginflag: 1,
+        platform: '20',
+      })
+      const info = (found.midurlinfo ?? [])[0] ?? {}
+      // The site names its CDNs with `http://` only, and this page is `https://` — a stream asked
+      // over `http://` from an `https://` document is refused as mixed content before a byte of it is
+      // read (owner 2026-11-27: "放不了"). The same hosts answer `https://`; that is what is used.
+      const host = String((found.sip ?? [])[0] ?? '').replace(/^http:\/\//, 'https://')
+      return { result: info.result ?? 0, purl: info.purl ?? '', filename: info.filename ?? '', sip: host }
+    }
+    // 320 kbps first, the 128 kbps file as the fallback (owner 2026-12-10: every song had been played
+    // at `M500`, 128 k, and nothing ever asked for better). A song the account only has rights to at
+    // the lower one answers the better file with `result` 104003 and no `purl` — no error, just no
+    // stream — so the ask goes again, lower, and only a real stream is worth the swap.
+    const best = await ask(`M800${mid}${mid}.mp3`)
+    let answered = best
+    if (!best.purl) {
+      const lower = await ask(`M500${mid}${mid}.mp3`)
+      if (lower.purl) {
+        // Said once, for the songs that had to take it: the file's own name is the quality.
+        post({ qqProbe: `320 k not given (result ${best.result}): playing ${lower.filename || 'the 128 k file'}` })
+        answered = lower
+      }
+    }
+    return [answered]
   }
 
   /**
