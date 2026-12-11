@@ -1114,6 +1114,22 @@
   color: var(--ne-dim);
 }
 
+/* The tier the song really plays at (Hi-Res / 无损 / 320K / 128K), as the layer's own answer said. */
+.ne-app .ne-quality {
+  flex: none;
+  font-style: normal;
+  font-size: var(--ne-type-small);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 4px;
+  line-height: 1.5;
+  vertical-align: 1px;
+  color: #fff;
+  background: var(--ne-red);
+}
+
 .ne-app .ne-mini-play {
   flex: none;
   width: 62px;

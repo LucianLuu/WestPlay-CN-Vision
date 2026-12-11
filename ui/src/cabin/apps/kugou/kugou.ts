@@ -137,7 +137,7 @@ export const favourites = (page = 1) =>
   ask<{ playlists: Playlist[]; more: boolean; note?: string }>(`/kugou/favorites?page=${page}&size=30`)
 
 export const songUrl = (song: Song) =>
-  ask<{ url: string; direct: string; bitrate: number; size: number; code: number; reason?: string }>(
+  ask<{ url: string; direct: string; bitrate: number; size: number; quality: string; code: number; reason?: string }>(
     `/kugou/url?hash=${encodeURIComponent(song.id)}&album=${encodeURIComponent(song.albumId)}&name=${encodeURIComponent(song.name)}`,
   )
 export const songLyric = (song: Song) =>
@@ -221,6 +221,8 @@ interface KuGouState {
   sound: SoundState
   position: number
   duration: number
+  /** What the song plays at (无损 / 320K / 128K), as the layer's own answer said: the tier it really gave. */
+  quality: string
   /** What the app plays at (0 to 1), as the player set it: theirs, kept between runs. */
   volume: number
   /** The level a fade holds the sound at (1: none), as the cab's players' `sendVolume` sets it. */
@@ -439,7 +441,7 @@ async function start(index: number): Promise<void> {
   const song = playback.tracks[index]
   if (!song) return
   const mine = ++token
-  useKuGou.setState({ position: 0, duration: song.duration, sound: 'loading' })
+  useKuGou.setState({ position: 0, duration: song.duration, sound: 'loading', quality: '' })
   try {
     const found = await songUrl(song)
     if (mine !== token) return
@@ -467,7 +469,7 @@ async function start(index: number): Promise<void> {
     await audio.play()
     if (mine !== token) return
     streak = 0
-    useKuGou.setState({ sound: 'playing', blocked: '', blockedAll: false })
+    useKuGou.setState({ sound: 'playing', blocked: '', blockedAll: false, quality: found.quality || '' })
     rampTo(1, PLAY_FADE_MS)
   } catch {
     if (mine !== token) return
@@ -504,6 +506,7 @@ export const useKuGou = create<KuGouState>((set, get) => ({
   sound: 'idle',
   position: 0,
   duration: 0,
+  quality: '',
   volume: keptVolume(),
   fade: 1,
   blocked: '',

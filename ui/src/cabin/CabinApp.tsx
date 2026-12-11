@@ -13,6 +13,7 @@ import { pausePlayerWithGame, playerAppPlayer } from './apps/player/pauseWithGam
 import { pauseRadioWithGame, radioPlayer } from './apps/radio/pauseWithGame'
 import { pauseQqMusicWithGame, qqMusicPlayer } from './apps/qq/pauseWithGame'
 import { kugouPlayer, pauseKuGouWithGame } from './apps/kugou/pauseWithGame'
+import { kuwoPlayer, pauseKuwoWithGame } from './apps/kuwo/pauseWithGame'
 import { neteasePlayer, pauseNeteaseWithGame } from './apps/netease/pauseWithGame'
 import { pauseSafariWithGame, safariPlayer } from './apps/safari/pauseWithGame'
 import { webappPlayer } from './apps/web/player'
@@ -57,6 +58,7 @@ const PLAYERS = [
   qqMusicPlayer,
   neteasePlayer,
   kugouPlayer,
+  kuwoPlayer,
   playerAppPlayer,
   radioPlayer,
   safariPlayer,
@@ -88,6 +90,7 @@ export function CabinApp() {
   useEffect(() => pauseQqMusicWithGame(), [])
   useEffect(() => pauseNeteaseWithGame(), [])
   useEffect(() => pauseKuGouWithGame(), [])
+  useEffect(() => pauseKuwoWithGame(), [])
   useEffect(() => pauseSafariWithGame(), [])
   // One of them at a time: the newest to start plays on, the others pause (apps/oneAtATime.ts).
   useEffect(() => oneAtATime(PLAYERS), [])

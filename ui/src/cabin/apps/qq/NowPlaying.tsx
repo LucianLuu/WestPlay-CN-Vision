@@ -61,7 +61,10 @@ export function MiniPlayer({ aside }: { aside: boolean }) {
     >
       <Cover key={track.id} item={trackCover(track)} className="am-mini-cover" />
       <span className="am-mini-text">
-        <span className="am-mini-name">{track.name}</span>
+        <span className="am-mini-name">
+          {track.name}
+          {playback.quality ? <em className="am-quality">{playback.quality}</em> : null}
+        </span>
         <span className="am-mini-by">{track.artist}</span>
       </span>
       <button
@@ -100,7 +103,7 @@ export function NowPlaying() {
   if (!playback || !track) return null
   const close = () => useQqMusic.setState({ nowPlaying: false })
   return (
-    <div className={`am-now${open ? ' open' : ''}`} aria-hidden={!open} style={{ '--cover': track.color } as CSSProperties}>
+    <div className={`am-now qq-now${open ? ' open' : ''}`} aria-hidden={!open} style={{ '--cover': track.color } as CSSProperties}>
       <Crossfade value={track.image} className="music-backdrop" render={(url) => url && <img src={url} alt="" />} />
       <section className="app-panel music-app am-now-panel" aria-label="正在播放">
         <div className="music-layout">
@@ -135,6 +138,7 @@ export function NowPlaying() {
               <span className="music-title">
                 {track.name}
                 {track.explicit && <Explicit />}
+                {playback.quality ? <em className="am-quality">{playback.quality}</em> : null}
               </span>
               <span className="music-artist">{track.artist}</span>
               {track.album && <span className="music-album">{track.album}</span>}

@@ -23,6 +23,61 @@ const NAV_POINTS = 2400
 // Written every frame the head unit draws (below), the same payload skipped: the cluster's numbers
 // then move at the cabin page's own refresh, not on a clock of their own.
 const HEARTBEAT_MS = 1500
+/** How many kilometres the trip's own fuel remembers before it forgets half of it: a long drive's start stops
+ * weighing as much as the last hours (below). */
+const TRIP_MEMORY_KM = 300
+
+/**
+ * The trip's own fuel: litres burnt and kilometres driven since the tank was last filled, and since the truck
+ * changed (`resetTrip`). The cluster's hundred kilometres' litres comes from it (below).
+ */
+const trip = { fuel: null as number | null, odo: null as number | null, litres: 0, km: 0, at: 0 }
+/** The truck the trip's own fuel was started in (its id): another one resets it. */
+let tripTruck = ''
+
+/** A truck changed or a new session: the trip's own average starts from nothing. */
+function resetTrip() {
+  trip.fuel = null
+  trip.odo = null
+  trip.litres = 0
+  trip.km = 0
+  trip.at = 0
+}
+
+/**
+ * The trip's hundred kilometres' litres, off what the tank actually gave: the litres it lost over the kilometres
+ * the truck went, not the tank's own guess (litres left over kilometres left), which sits at the same figure all
+ * trip — 23.0 L/100km, however it drove (owner 2026-12-11). The game gives no average of its own (`Telemetry`).
+ * The odometer is the kilometres when the host sends it; the speed's share of the frames stands in for it when
+ * it doesn't. `0` until the trip has a kilometre to divide by (the caller falls back to the tank's own figure).
+ */
+function tripPer100(fuel: number, odo: number, speed: number, now: number): number {
+  const since = trip.at ? Math.min(Math.max(now - trip.at, 0), 2000) : 0
+  trip.at = now
+  if (!(fuel > 0)) return 0
+  if (trip.fuel !== null) {
+    const odometer =
+      odo > 0 && trip.odo !== null && odo >= trip.odo && odo - trip.odo < 20
+        ? odo - trip.odo
+        : (Math.abs(speed) * since) / 1000
+    trip.km += Math.max(0, odometer)
+    if (fuel > trip.fuel + 3) {
+      // Filled up (three litres clear of the gauge's own rounding): the trip's average starts again, the litres
+      // before it the last tank's.
+      trip.litres = 0
+      trip.km = 0
+    } else if (fuel < trip.fuel) {
+      trip.litres += trip.fuel - fuel
+    }
+  }
+  trip.fuel = fuel
+  if (odo > 0) trip.odo = odo
+  if (trip.km > TRIP_MEMORY_KM) {
+    trip.litres /= 2
+    trip.km /= 2
+  }
+  return trip.km >= 1 ? (trip.litres / trip.km) * 100 : 0
+}
 
 /** What the dashboard shows it's in: "12", "R", "N". The game says it twice: the gearbox's number (`engine.gear`,
  * which counts the box's own gears) and the one its dashboard shows (`displayed.gear`) — the latter is the dashboards'
@@ -122,15 +177,25 @@ export function ClusterFeed() {
       // seconds — the game's own cluster shows as it is.
       if (!telemetry) return
       const now = Date.now()
+      // Another truck (or a session that started again): its own trip's fuel is not the last one's.
+      const truckId = truck?.id ?? ''
+      if (truckId !== tripTruck) {
+        tripTruck = truckId
+        resetTrip()
+      }
+      const odo = telemetry.odometer ?? 0
+      // Litres a hundred kilometres off what the tank gave over the kilometres driven (`tripPer100`), and the
+      // tank's own figure (litres left over kilometres left) until the trip has a kilometre of its own.
+      const per100 =
+        tripPer100(telemetry.fuel, odo, telemetry.speed, now) ||
+        (telemetry.fuelRange > 1 && telemetry.fuel > 0 ? (telemetry.fuel / telemetry.fuelRange) * 100 : 0)
       const data = {
         speed: Math.abs(telemetry.speed) * 3.6,
         rpm: telemetry.engineRpm,
         gear: gearOf(telemetry.gear, telemetry.displayedGear ?? 0, truck?.id ?? ''),
         fuel: truck?.fuelCapacity ? Math.min(Math.max(telemetry.fuel / truck.fuelCapacity, 0), 1) : 0,
         range: telemetry.fuelRange,
-        // The hundred kilometres' litres off the range the game has left (litres over kilometres left): the SDK's
-        // own average is in kilometres a litre and behind a coefficient, this one reads the same on every truck.
-        per100: telemetry.fuelRange > 1 && telemetry.fuel > 0 ? (telemetry.fuel / telemetry.fuelRange) * 100 : 0,
+        per100,
         odo: telemetry.odometer ?? 0,
         limit: telemetry.navigationSpeedLimit * 3.6,
         air: telemetry.brakeAirPressure ?? 0,

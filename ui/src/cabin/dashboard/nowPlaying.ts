@@ -12,6 +12,7 @@ export const NOW_PLAYING_ORDER = [
   'qqMusic',
   'netease',
   'kugou',
+  'kuwo',
   'player',
   'radio',
 ] as const

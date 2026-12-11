@@ -464,13 +464,25 @@ def lyric(hash_: str, duration: int = 0, name: str = "", artist: str = "") -> di
     return {"lrc": text.lstrip("\ufeff"), "translation": ""}
 
 
-def _acct_url(hash_: str, album_id: str = "") -> dict:
+def _quality_label(bitrate: int) -> str:
+    """What a file's own bitrate means as the tier the cab shows (`320000`, `128000`, a 无损's own)."""
+    for at_least, label in ((900000, "无损"), (300000, "320K"), (170000, "192K")):
+        if bitrate >= at_least:
+            return label
+    return "128K" if bitrate else ""
+
+
+def _acct_url(hash_: str, album_id: str = "", quality: str = "128") -> dict:
     """The tracker's own play url for the signed-in account (`GET /v5/url`, `trackercdn` router).
 
     The open `kgcloudv2` key has no account behind it, so a paid or VIP file answers `status` 2
     (本次请求需要验证) whatever the account is. Its own token opens it instead: `key` mixes the hash,
     the key salt, the appid, this client's mid and the userid, and the whole query is signed with
     the Android salt. Without a signed-in account there is nothing to ask with, and `{}` says so.
+
+    `quality` is the tier to ask for (`flac` 无损, `320`, `128`). The service answers with what the
+    account may actually hear, which is not always what was asked: the file's own `bitrate` is the
+    truth, and `audio()` reads it back out rather than trusting the request.
     """
     with _lock:
         token = _account["token"]
@@ -498,7 +510,7 @@ def _acct_url(hash_: str, album_id: str = "") -> dict:
         "pid": TRACKER_PID,
         "pidversion": 3001,
         "ppage_id": TRACKER_PPAGE_ID,
-        "quality": "128",
+        "quality": quality,
         "ssa_flag": "is_fromtrack",
         "token": token,
         "userid": str(userid),
@@ -529,16 +541,39 @@ def _acct_url(hash_: str, album_id: str = "") -> dict:
 
 
 def audio(hash_: str, album_id: str = "") -> dict:
-    """Where a song's audio is: the account's own url first, the open one after.
+    """Where a song's audio is, at the best quality this account may hear.
 
-    A signed-in account is asked through `/v5/url` (`_acct_url`), which is what opens a paid or VIP
-    file. Guests, and anything the account's route refuses, fall back to the open `kgcloudv2` key:
-    open the `kgcloudv2` key needs no account at all, and `status` 2 is the service saying the file
-    isn't free (`本次请求需要验证`, a paid or VIP one): the page says so rather than playing silence.
+    2026-12-11 玩家挂了黑胶/VIP 账号问「能不能更高」：能。酷狗的 `viper_clear` 这一档是**臻品音质**
+    （实测同一首《黑白照》：无损 44.1 kHz/16 bit、25.6 MB，臻品 96 kHz/24 bit、100 MB），先问它；应答里
+    没有 `bitrate`，所以拿同一首的无损当尺子——文件大到 1.4 倍以上才是真的臻品，否则当它没给，照旧往下走。
+
+    往下还是老一套：`flac` 无损、`320`，从高到低问，答案以文件自己的 `bitrate` 为准（问不到的档它会给
+    回一个 128k 文件，只是 url 名字还写着 `flac`）。音乐包/VIP 账号听无损，普通账号给 320k，能给 128k
+    就给 128k；付费独占的文件被拒（`status` 2）时改走公开的 `kgcloudv2` 键。
     """
-    played = _acct_url(hash_, album_id)
-    if played.get("url"):
-        return played
+    tiers = (("flac", 900000), ("320", 300000)) if signed_in() else ()
+    tried: list[dict] = []
+    answers: dict[str, dict] = {}
+    if signed_in():
+        master = _acct_url(hash_, album_id, "viper_clear")
+        if master.get("url"):
+            plain = _acct_url(hash_, album_id, "flac")
+            answers["flac"] = plain
+            if plain.get("url") and (master.get("size") or 0) > (plain.get("size") or 0) * 1.4:
+                return {**master, "quality": "Hi-Res"}
+    for quality, at_least in tiers:
+        played = answers.get(quality) or _acct_url(hash_, album_id, quality)
+        # A refusal (`status` 2) or no url is a step too far, not the end: the next tier is still asked.
+        if not played.get("url"):
+            continue
+        if (played.get("bitrate") or 0) >= at_least:
+            # The tier asked for is the tier given: nothing better is on offer for this song.
+            return {**played, "quality": _quality_label(played.get("bitrate") or 0)}
+        played["quality"] = _quality_label(played.get("bitrate") or 0)
+        tried.append(played)
+    if tried:
+        # Nothing better than what the account's own route gave (it stops at the account's ceiling).
+        return tried[0]
     key = md5(f"{hash_.lower()}kgcloudv2")
     asked = {
         "key": key,
@@ -559,11 +594,13 @@ def audio(hash_: str, album_id: str = "") -> dict:
     urls = answer.get("url") or []
     if isinstance(urls, str):
         urls = [urls]
+    bitrate = int(answer.get("bitRate") or 0)
     return {
         "url": urls[0] if urls else "",
-        "bitrate": int(answer.get("bitRate") or 0),
+        "bitrate": bitrate,
         "size": int(answer.get("fileSize") or 0),
         "status": answer.get("status"),
+        "quality": _quality_label(bitrate),
         "reason": str(answer.get("error") or ""),
     }
 

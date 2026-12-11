@@ -296,6 +296,46 @@ pub fn kugou_sign_out(port: u16) -> bool {
     request(port, "POST", "/kugou/signout").is_some()
 }
 
+/// Kuwo Music's account, as its own routes answer it (`/kuwo/health`): `None` when its layer isn't there.
+/// The account is the layer's (`netease_layer/kuwo.py`): the cab's own app signs in there, and the
+/// companion's accounts page shows it from here.
+pub fn kuwo(port: u16) -> Option<bool> {
+    let parsed = request(port, "GET", "/kuwo/health")?;
+    parsed.get("signedIn").and_then(|v| v.as_bool())
+}
+
+/// Signs Kuwo Music out on the layer: its own route (`/kuwo/signout`), the account's cookies dropped there.
+pub fn kuwo_sign_out(port: u16) -> bool {
+    request(port, "POST", "/kuwo/signout").is_some()
+}
+
+/// Hands Kuwo Music's layer the cookies a sign-in window holds (`/kuwo/cookie`): the scan's account.
+///
+/// 2026-12-11：酷我网页端没有二维码接口，它的「微信登录」是第三方 OAuth，二维码在它自己的页里。扫完码
+/// 账号的 cookie 落在那个窗口的 profile 上，而播放用的是这一层，所以从窗口取出来交给它。
+pub fn kuwo_cookie(port: u16, cookie: &str) -> Option<serde_json::Value> {
+    post_json(port, "/kuwo/cookie", cookie)
+}
+
+/// One POST of the layer's own with a `{"cookie": …}` body (`None`: no layer there, or an answer that isn't JSON).
+fn post_json(port: u16, path: &str, cookie: &str) -> Option<serde_json::Value> {
+    use std::io::{Read, Write};
+
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(6)));
+    let body = serde_json::json!({ "cookie": cookie }).to_string();
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    serde_json::from_str(answer.split("\r\n\r\n").nth(1).unwrap_or("")).ok()
+}
+
 /// Waits for the layer to answer, up to `timeout`.
 fn wait_until_answering(port: u16, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;

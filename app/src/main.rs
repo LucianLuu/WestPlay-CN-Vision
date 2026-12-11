@@ -81,11 +81,39 @@ fn fit_companion(window: &WebviewWindow) {
         height = height.min(screen.height);
     }
     let now = window.inner_size().map(|size| size.to_logical::<f64>(scale)).ok();
-    if now.is_some_and(|now| (now.width - width).abs() < 1.0 && (now.height - height).abs() < 1.0) {
-        return;
+    let sized = now.is_some_and(|now| (now.width - width).abs() < 1.0 && (now.height - height).abs() < 1.0);
+    if !sized {
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)));
     }
-    let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)));
-    westplay_host::log!("[window] the companion sized {width:.0}x{height:.0} at a {scale:.2} scale: its page, {width:.0}x{height:.0}");
+    // What the page really got, measured again after the sizing (its logical width, which is the page's CSS
+    // width). Windows doesn't always take the logical size — on a 3440x1440 screen at 150% the window has come
+    // out at 900x600 *physical*, the page's viewport only 600x400. So: ask again in physical pixels when the
+    // logical size didn't land. Any leftover difference is the page's own business: the panel pins itself to a
+    // 900x600 canvas and scales that to whatever viewport it gets (`ui/scripts/patch-companion.mjs`, owner
+    // 2026-12-11: the viewer keeps the tablet preview, nothing cut). The page's zoom is kept at 100% so that
+    // measure is the viewport's, not one a zoom of ours made.
+    let mut css = window.inner_size().ok().map(|size| size.to_logical::<f64>(scale));
+    if !sized {
+        if css.is_some_and(|css| (css.width - width).abs() >= 1.0 || (css.height - height).abs() >= 1.0) {
+            let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(
+                (width * scale).round() as u32,
+                (height * scale).round() as u32,
+            )));
+            css = window.inner_size().ok().map(|size| size.to_logical::<f64>(scale));
+        }
+    }
+    if let Some(css) = css {
+        if css.width > 1.0 && css.height > 1.0 {
+            if let Err(error) = window.set_zoom(1.0) {
+                westplay_host::log!("[window] the page's zoom 100% didn't take: {error}");
+            }
+            westplay_host::log!(
+                "[window] the companion sized {width:.0}x{height:.0} at a {scale:.2} scale: its page, {:.0}x{:.0} css",
+                css.width,
+                css.height
+            );
+        }
+    }
 }
 
 /// The tray menu's two items, kept so the page can relabel them in its own language
@@ -103,6 +131,13 @@ struct TrayWordsInner {
 /// the page says about being ready (a game starting makes the companion load its setup again, and
 /// `companion_ready` would bring the window back to the front — owner 2026-11-14).
 static HIDDEN_BY_USER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The Setup's page has drawn its first screen (`companion_ready`).
+///
+/// 2026-12-11: the main window came up see-through (the window is transparent and the page never
+/// painted), and the log only held「没就绪」— no way to tell a page that never loaded from one that
+/// loaded but never called back. Kept so the retry below knows when to keep its hands off.
+static COMPANION_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// When the companion's preview (the demo iframe, `cabin.html?demo&power`) last said it was
 /// alive, in seconds since WestPlay started (`Clock::secs` of `std::time::Instant`), or 0 when
@@ -135,9 +170,12 @@ fn preview_alive() {
 /// The companion's page has drawn its first screen: the window shows.
 #[tauri::command]
 fn companion_ready(window: WebviewWindow) {
+    COMPANION_READY.store(true, std::sync::atomic::Ordering::Release);
     if HIDDEN_BY_USER.load(std::sync::atomic::Ordering::Acquire) {
         return;
     }
+    // 页面画好了再核一次尺寸和缩放：窗口重载（换车、重启页面）之后量到的视口才是这一份的。
+    fit_companion(&window);
     if !window.is_visible().unwrap_or(false) {
         westplay_host::startup::mark("app: window shown");
         let _ = window.show();
@@ -313,6 +351,23 @@ fn kugou_sign_out(accounts: State<Accounts>) {
 /// companion's accounts page has what it needs as it opens.
 #[tauri::command]
 fn kugou_check(_accounts: State<Accounts>) {}
+
+/// Signs Kuwo Music in: its own layer's page (a mobile number and its text message, or the account and its
+/// password) in a window on the desktop (`signin::KUWO`). Its account is that layer's, as KuGou's is.
+#[tauri::command]
+fn kuwo_sign_in(accounts: State<Accounts>) {
+    accounts.0.kuwo.request(AccountAction::SignIn);
+}
+
+/// Signs Kuwo Music out, on its own layer (`/kuwo/signout`).
+#[tauri::command]
+fn kuwo_sign_out(accounts: State<Accounts>) {
+    accounts.0.kuwo.request(AccountAction::SignOut);
+}
+
+/// Nothing asked of Kuwo Music: the status reads its layer's own answer every pass (`/kuwo/health`).
+#[tauri::command]
+fn kuwo_check(_accounts: State<Accounts>) {}
 
 /// The maker's Kreosus page, where players support WestPlay's development.
 const SUPPORT_PAGE: &str = "https://afdian.com/a/west2026";
@@ -652,6 +707,9 @@ fn main() {
             kugou_sign_in,
             kugou_sign_out,
             kugou_check,
+            kuwo_sign_in,
+            kuwo_sign_out,
+            kuwo_check,
             open_support_page,
             open_social,
             app_log_place,
@@ -806,15 +864,35 @@ fn main() {
                     .build(app)?;
                 westplay_host::log!("[tray] shown");
             }
+            // 2026-12-11：主窗口那次透明，`window set up` 之后日志里什么都没有，分不清「页面没加载」和
+            // 「加载了但没回调」。每秒问一次窗口的地址，页面到底走到哪一步就写在日志里了。
             // A page that never says it's ready (it failed to load) still shows, rather than nothing at all.
+            // 再等十秒还不吭声，就把它自己的地址再走一遍——页面没进来时这一下能把它捞回来。
             if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(SHOW_ANYWAY);
+                    let mut last = String::new();
+                    for _ in 0..SHOW_ANYWAY.as_secs() {
+                        std::thread::sleep(std::time::Duration::from_secs(1));
+                        if COMPANION_READY.load(std::sync::atomic::Ordering::Acquire) {
+                            return;
+                        }
+                        let url = window.url().map(|it| it.to_string()).unwrap_or_default();
+                        if url != last {
+                            westplay_host::startup::mark(&format!("app: page at {url}"));
+                            last = url;
+                        }
+                    }
                     if !HIDDEN_BY_USER.load(std::sync::atomic::Ordering::Acquire)
                         && !window.is_visible().unwrap_or(true)
                     {
                         westplay_host::startup::mark("app: window shown without its page ready");
                         let _ = window.show();
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    if !COMPANION_READY.load(std::sync::atomic::Ordering::Acquire) {
+                        westplay_host::startup::mark("app: the page says nothing, its own address again");
+                        let _ = window.navigate(companion_address(&handle));
                     }
                 });
             }

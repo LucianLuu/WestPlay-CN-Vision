@@ -72,6 +72,9 @@ export interface Playback {
   volume: number | null
   /** The way the last change of song went (Now Playing's cover slides that way). */
   direction: 1 | -1
+  /** What the song really plays at, as QQ Music's own marks name it: `HQ` (320 k), `SQ` (lossless);
+   * empty for the plain 128 k file, which the app marks nothing for. */
+  quality: string
 }
 
 interface QqState {
@@ -266,6 +269,7 @@ export function playFrom(
       repeat: was?.repeat ?? 'off',
       volume: was?.volume ?? null,
       direction: 1,
+      quality: '',
     },
   })
 }
@@ -302,6 +306,7 @@ export function play(item: AppleMusicItem): void {
       repeat: was?.repeat ?? 'off',
       volume: was?.volume ?? null,
       direction: 1,
+      quality: '',
     },
   })
 }
@@ -494,6 +499,7 @@ export function receivePlayback(playback: QqMusicPlayback | null): void {
       repeat: playback.repeat,
       volume: playback.volume,
       direction,
+      quality: playback.quality ?? '',
     },
     favorites: favorite == null ? favorites : { ...favorites, [track.id]: favorite },
   })

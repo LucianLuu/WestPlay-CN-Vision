@@ -387,6 +387,10 @@ pub struct Playback {
     /// keeps for the next start (VOLUME_FILE).
     #[serde(default)]
     pub chosen: Option<f64>,
+    /// The tier of the file that really plays (`"HQ"` 320 k, `"SQ"` lossless, empty the plain 128 k):
+    /// its own name says so, and the app marks what it hears (owner 2026-12-11).
+    #[serde(default)]
+    pub quality: Option<String>,
     #[serde(default)]
     pub next: Vec<Track>,
 }

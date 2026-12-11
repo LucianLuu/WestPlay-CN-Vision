@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import kugou
+from . import kugou, kuwo
 from .api import Client, NeteaseError
 
 # The account, as this layer holds it. One at a time, like a phone's own player.
@@ -245,6 +245,7 @@ class Handler(BaseHTTPRequestHandler):
                 "url": "",
                 "bitrate": found.get("bitrate") or 0,
                 "size": 0,
+                "quality": "",
                 "code": -1,
                 "reason": found.get("reason") or "本次请求需要验证",
             }
@@ -255,26 +256,72 @@ class Handler(BaseHTTPRequestHandler):
             "direct": found["url"],
             "bitrate": found.get("bitrate") or 0,
             "size": found.get("size") or 0,
+            # The tier the service really gave (无损 / 320K / 128K), not the one asked for.
+            "quality": found.get("quality") or "",
             "code": 0,
             "name": name,
         }
 
-    def _kugou_stream(self, url: str) -> None:
-        """A song's audio: the upstream's own bytes, ranges and all (the page's `<audio>` seeks with them)."""
-        status, headers, stream = kugou.open_stream(url, self.headers.get("Range") or "")
-        try:
-            body = stream.read()
-        finally:
-            stream.close()
+    # How much of a song goes to the page in one write. 2026-12-11 玩家说网易云「空播 3–4 秒」、酷狗「得加载
+    # 好一阵」：这里原先把上游的整段（45 MB 无损、100 MB 臻品）读进内存再一次性写出去，页面的 `<audio>` 一
+    # 个字节都拿不到，只能干等下载完。现在声明上游的长度后边收边发，第一块（64 KB）落地它就能起播。
+    STREAM_BLOCK = 64 * 1024
+
+    def _pump(self, status: int, headers, stream) -> None:
+        """Passes the upstream's body through as it arrives, instead of reading all of it first."""
+        length = str(headers.get("Content-Length") or "")
         self.send_response(status)
         self.send_header("Content-Type", headers.get("Content-Type") or "audio/mpeg")
-        self.send_header("Content-Length", str(len(body)))
+        if length and length != "0":
+            self.send_header("Content-Length", length)
+        else:
+            # No length from upstream: the body ends when this connection does.
+            self.send_header("Connection", "close")
+            self.close_connection = True
         if headers.get("Content-Range"):
             self.send_header("Content-Range", headers["Content-Range"])
         self.send_header("Accept-Ranges", headers.get("Accept-Ranges") or "bytes")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            while True:
+                block = stream.read(self.STREAM_BLOCK)
+                if not block:
+                    break
+                self.wfile.write(block)
+        except (BrokenPipeError, ConnectionResetError):
+            # The page seeks: it drops this connection and asks again with another Range. Normal.
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001 - closing a half-read upstream must not fail the request
+                pass
+
+    def _kugou_stream(self, url: str) -> None:
+        """A song's audio: the upstream's own bytes, ranges and all (the page's `<audio>` seeks with them)."""
+        status, headers, stream = kugou.open_stream(url, self.headers.get("Range") or "")
+        self._pump(status, headers, stream)
+
+    def _kuwo_url(self, rid: str) -> dict:
+        """Where a Kuwo song's audio is, through this layer's own stream route (`_kugou_url`'s reason)."""
+        found = kuwo.audio(rid)
+        if not found.get("url"):
+            return {"url": "", "quality": "", "code": -1, "reason": found.get("reason") or "本次请求需要验证"}
+        port = self.server.server_address[1]
+        quoted = urllib.parse.quote(found["url"], safe="")
+        return {
+            "url": f"http://127.0.0.1:{port}/kuwo/stream?u={quoted}",
+            "direct": found["url"],
+            "quality": found.get("quality") or "",
+            "code": 0,
+            "reason": "",
+        }
+
+    def _kuwo_stream(self, url: str) -> None:
+        """A Kuwo song's audio: the upstream's own bytes, ranges and all."""
+        status, headers, stream = kuwo.open_stream(url, self.headers.get("Range") or "")
+        self._pump(status, headers, stream)
 
     def _audio_stream(self, url: str) -> None:
         """A song's audio: the service's own bytes, ranges and all (the page's `<audio>` seeks with them).
@@ -300,20 +347,8 @@ class Handler(BaseHTTPRequestHandler):
             # A range past the end (416), or a link gone: the service's own answer, passed on as it gave it.
             answer = error
             status = error.code
-        try:
-            body = answer.read()
-        finally:
-            answer.close()
-        self.send_response(status)
-        self.send_header("Content-Type", answer.headers.get("Content-Type") or "audio/mpeg")
-        self.send_header("Content-Length", str(len(body)))
-        content_range = answer.headers.get("Content-Range")
-        if content_range:
-            self.send_header("Content-Range", content_range)
-        self.send_header("Accept-Ranges", answer.headers.get("Accept-Ranges") or "bytes")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        self.wfile.write(body)
+        # 边收边发（见 `_pump`）：45 MB 的无损整段读进内存要三秒多，页面只能空播着等。
+        self._pump(status, answer.headers, answer)
 
     def do_OPTIONS(self) -> None:  # noqa: N802 - the base class's name
         self._send({})
@@ -382,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Answered with this layer's own `/api/stream`, not the service's address: see `_audio_stream`.
                 return self._send(
                     _url_answer(
-                        _client().song_url([number("id")], number("br", 320000)),
+                        _client().song_url_best(number("id")),
                         self.server.server_address[1],
                     )
                 )
@@ -488,6 +523,64 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(self._kugou_url(one("hash"), one("album"), one("name")))
             if path == "/kugou/stream":
                 return self._kugou_stream(one("u"))
+            # Kuwo Music, in this same layer (`kuwo.py`): the app's own routes, the same shapes as KuGou's.
+            if path == "/kuwo/health":
+                return self._send(kuwo.account_public())
+            # The sign-in window's own page (`kuwo.py`'s `LOGIN_PAGE`): the site's own way in (mobile + SMS).
+            if path == "/kuwo/login":
+                return self._send_html(kuwo.LOGIN_PAGE)
+            if path == "/kuwo/captcha":
+                return self._send(kuwo.captcha())
+            if path == "/kuwo/sms":
+                try:
+                    return self._send(kuwo.sms_code(one("mobile"), one("code"), one("token")))
+                except kuwo.KuwoError as error:
+                    return self._send({"ok": False, "error": str(error), "code": error.code})
+            if path == "/kuwo/login/mobile":
+                try:
+                    return self._send({"ok": True, **kuwo.login_mobile(one("mobile"), one("code"), one("tm"))})
+                except kuwo.KuwoError as error:
+                    return self._send({"ok": False, "error": str(error), "code": error.code})
+            if path == "/kuwo/login/password":
+                try:
+                    return self._send(
+                        {"ok": True, **kuwo.login_password(one("uname"), one("password"), one("code"), one("token"))}
+                    )
+                except kuwo.KuwoError as error:
+                    return self._send({"ok": False, "error": str(error), "code": error.code})
+            if path == "/kuwo/cookie":
+                # 微信扫码回来：登录窗里的账号 cookie 是它的，播放用的这一层要自己收下（`kuwo.take_cookies`）。
+                try:
+                    return self._send(kuwo.take_cookies(one("cookie")))
+                except kuwo.KuwoError as error:
+                    return self._send({"ok": False, "error": str(error), "code": error.code})
+            if path == "/kuwo/signout":
+                kuwo.forget()
+                return self._send({"ok": True})
+            if path == "/kuwo/search":
+                return self._send(kuwo.search(one("q"), number("page", 1), number("size", 20)))
+            if path == "/kuwo/home":
+                return self._send(kuwo.home(number("page", 1), number("size", 12)))
+            if path == "/kuwo/playlist":
+                return self._send(kuwo.playlist_songs(one("id"), number("page", 1), number("size", 30)))
+            if path == "/kuwo/lyric":
+                return self._send(kuwo.lyric(one("id"), number("duration", 0), one("name"), one("artist")))
+            if path == "/kuwo/song":
+                return self._send(kuwo.song_info(one("id")))
+            if path == "/kuwo/url":
+                return self._send(self._kuwo_url(one("id")))
+            # 贴歌单链接：这一层自己起一个 Windows 对话框（`kuwo.import_window`，PowerShell + WinForms），
+            # 窗口把链接打回来（`/kuwo/import/link`），取歌在后台跑，页面轮询 `/kuwo/import/pending` 拿歌。
+            if path == "/kuwo/import/window":
+                return self._send(kuwo.import_window(self.server.server_address[1]))
+            if path == "/kuwo/import/link":
+                return self._send(kuwo.import_link(one("link")))
+            if path == "/kuwo/import/pending":
+                return self._send(kuwo.import_pending())
+            if path == "/kuwo/import/cancel":
+                return self._send(kuwo.import_cancel())
+            if path == "/kuwo/stream":
+                return self._kuwo_stream(one("u"))
             return self._send({"error": "no such route", "path": path}, 404)
         except NeteaseError as error:
             return self._fail(error)
@@ -535,6 +628,8 @@ def _url_answer(answer: dict, port: int) -> dict:
         "direct": direct,
         "bitrate": first.get("br") or 0,
         "size": first.get("size") or 0,
+        # The tier the service really gave (无损 / 320K / 128K / Hi-Res), for the cab to show.
+        "quality": first.get("quality") or "",
         # -110 is "no right to this one": the page says so rather than playing silence.
         "code": first.get("code"),
     }

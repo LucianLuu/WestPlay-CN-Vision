@@ -1839,13 +1839,25 @@
     }, 1100)
   }
 
+  /**
+   * The tier of the file that was really given, read from its own name: `F000`/`A000` are the site's
+   * lossless files (its own mark for them is `SQ`), `M800` the 320 k one (`HQ`), and a `M500`/`C400`
+   * file is the plain 128 k the app shows no mark for. Which rung was asked for says nothing — the
+   * site answers a lower file when the account holds no right to the one asked.
+   */
+  const qualityOf = (address) => {
+    const name = String(streams.get(String(address || ''))?.filename || '')
+    if (/^(F000|A000|RS0)/i.test(name) || /\.(flac|ape)$/i.test(name)) return 'SQ'
+    if (/^M800/i.test(name)) return 'HQ'
+    return ''
+  }
+
   const tellPlayback = () => {
     const el = player.audio
     if (!el) {
       post({ playback: null })
       return
-    }
-    // The star travels with the song, so the app knows it without asking anything else; a song the
+    }    // The star travels with the song, so the app knows it without asking anything else; a song the
     // account has in `我喜欢` lights it, and one it hasn't answered for yet is asked about here
     // (once: the answer is kept).
     if (player.track?.id) askFavourite([player.track.id])
@@ -1864,6 +1876,8 @@
         repeat: player.repeat,
         volume: player.volume,
         chosen: player.chosen,
+        // HQ / SQ, as the file being played really is (empty: the plain 128 k one, no mark).
+        quality: qualityOf(el.src),
         next: [],
       },
     })

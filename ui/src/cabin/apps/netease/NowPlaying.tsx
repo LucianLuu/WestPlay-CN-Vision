@@ -48,6 +48,7 @@ import { WORDS } from './words'
 export function MiniPlayer({ aside }: { aside: boolean }) {
   const playback = useNetease((state) => state.playback)
   const open = useNetease((state) => state.nowPlaying)
+  const quality = useNetease((state) => state.quality)
   useTicker(playback?.playing ?? false)
   const track = currentTrack(playback)
   if (!playback || !track) return null
@@ -62,7 +63,10 @@ export function MiniPlayer({ aside }: { aside: boolean }) {
     >
       <Cover item={songCover(track)} className="ne-mini-cover" />
       <span className="ne-mini-text">
-        <span className="ne-mini-name">{track.name}</span>
+        <span className="ne-mini-name">
+          {track.name}
+          {quality ? <em className="ne-quality">{quality}</em> : null}
+        </span>
         <span className="ne-mini-artists">{track.artists.join(' / ')}</span>
       </span>
       <button

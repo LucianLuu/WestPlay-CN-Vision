@@ -235,6 +235,7 @@ function Dial({
   decimals = 0,
   sweep = false,
   note,
+  alarm = false,
 }: {
   value: number
   of: number
@@ -249,6 +250,8 @@ function Dial({
   /** Under the number, its unit's side: the cruise control's speed (owner 2026-12-01, 「ACC 速度显示改到速度数字
    * 下面」; it used to sit in the lamps' row, at the right). */
   note?: string
+  /** The number in the dashboards' red: the speed past the limit's (owner 2026-12-11, 「时速超过限速时数字变红」). */
+  alarm?: boolean
 }) {
   // The ring follows what the number says: a sliver of 0.4 km/h would leave a lone dot at the ring's start.
   const shown = decimals > 0 ? value.toFixed(decimals) : String(Math.round(value))
@@ -281,7 +284,7 @@ function Dial({
         })}
       </svg>
       <div className="value">
-        <strong>{shown}</strong>
+        <strong className={alarm ? 'over' : undefined}>{shown}</strong>
         <span>{unit}</span>
         <em>{label}</em>
         {note && <span className="course">{note}</span>}
@@ -378,6 +381,9 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
   const rpm = data.rpm / 1000
   const fuel = Math.min(Math.max(data.fuel, 0), 1)
   const per100 = data.per100 ?? 0
+  // Past the limit, the speed's own number goes red (owner 2026-12-11): a limit known, and the truck over it —
+  // half a km/h of slack, so a truck cruising at the limit doesn't flicker in and out.
+  const over = data.limit > 0 && data.speed > data.limit + 0.5
   return (
     <div className="cluster">
       <div className="speed-lane">
@@ -388,6 +394,7 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
           label="SPEED"
           accent="#54c7ff"
           note={data.cruise > 0 ? `ACC ${Math.round(data.cruise)}` : undefined}
+          alarm={over}
         />
         {/* What gear it's in, small, under the speed. */}
         <div className="gear">{data.gear}</div>
@@ -405,7 +412,7 @@ function Cluster({ data, mode }: { data: ClusterData; mode: 'nav' | 'song' }) {
         {/* The hundred kilometres' litres, in the gear's box's room: both rings sit at the same height (owner
             2026-12-04: 「在转速表下面加一个百公里油耗显示」). */}
         <div className="consumption">
-          <strong>{per100 > 0 ? per100.toFixed(1) : '—'}</strong>
+          <strong>{per100 > 0 ? Math.min(per100, 99).toFixed(1) : '—'}</strong>
           <span>L/100km</span>
         </div>
       </div>

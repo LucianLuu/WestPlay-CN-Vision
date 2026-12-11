@@ -325,3 +325,86 @@
 .map-tile[data-wp-lane-app].wp-lane-live .map-content > .road-map-host {
   display: none;
 }
+
+/* 地图顶部那条一次一行的信息栏（RestTicker.tsx，owner 2026-12-11 要回）。恢复自 59e4e8f^ 的样式，
+   并加一条：只在地图还是小卡片时显示 —— 地图长满全屏（map-wide/map-grown，Settings › Dashboard 的
+   “开车时地图铺满”）时，转弯指示的蓝色导航条正好压在这一带，两条叠在一起看不清。 */
+.rest-pill {
+  position: absolute;
+  /* 居中于玩家看到的地图。当年这条还有一个 `--ticker-shift` 的补偿（窗口按整宽排版、再向左滑掉侧栏宽度，
+     以为 50% 是窗口中点）；现在的 dashboard.css 把 `.map-content` 的 left 顶回了侧栏宽度那么远，内容框
+     正好就是玩家看到的那块，所以 50% 已经是它的中点，再加补偿就整体偏右、右端还会伸出卡片
+     （owner 2026-12-11 的实拍）。 */
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  padding: 8px 20px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: calc(20px * var(--text-scale, 1));
+  font-weight: 600;
+  color: #fff;
+  background: rgb(20 22 26 / 0.55);
+}
+
+/* 浅色地图上也要看得清：深色字 + 浅底，和目的地胶囊一样。 */
+.appearance-light .rest-pill {
+  color: #14161a;
+  background: rgb(255 255 255 / 0.72);
+}
+
+/* 滚动条本身：一次一行，宽度跟着字走（owner 2026-12-11：原来按增量包封了 520px 的上限，明明装得下也
+   被省略成“687 公…”）。现在只在卡片本身真的窄到装不下时才收窄，收窄后是换行而不是省略号。 */
+.rest-ticker {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: min(340px, calc(100% - 44px));
+  max-width: calc(100% - 44px);
+  white-space: normal;
+  text-align: center;
+  overflow: visible;
+}
+
+/* 地图长满全屏时不画（蓝色的转弯条压在这一带）。 */
+.dashboard.map-wide .rest-pill {
+  display: none;
+}
+
+/* 一行字：不截断。短屏装不下时换到第二行，长串（“687 公里”这种）也能在中间断开。
+   每行从下方 8px 滑入，让“换行”读起来像动作而不是替换。 */
+.rest-ticker-line {
+  display: block;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  animation: rest-ticker-in 350ms var(--motion-ease);
+}
+
+@keyframes rest-ticker-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rest-ticker-line {
+    animation: none;
+  }
+}
+
+/* 短屏（7" 那台）上到达胶囊被挪到地图顶部（上面的 container 查询），信息栏就往下让一格，并缩小。 */
+@container carplay (max-height: 520px) {
+  .dashboard .rest-pill {
+    top: 58px;
+    padding: 5px 14px;
+    font-size: calc(16px * var(--text-scale, 1));
+  }
+}

@@ -21,6 +21,7 @@ export const APP_IDS = [
   // Douyin and Kugou Music: slots of their own, each its site's own page (apps/web).
   'douyin',
   'kugou',
+  'kuwo',
   'settings',
 ] as const
 
@@ -49,6 +50,7 @@ export const APPS: Record<AppId, AppDefinition> = {
   weather: { id: 'weather', icon: 'weather' },
   douyin: { id: 'douyin', icon: 'douyin' },
   kugou: { id: 'kugou', icon: 'kugou' },
+  kuwo: { id: 'kuwo', icon: 'kuwo' },
   settings: { id: 'settings', icon: 'settings' },
 }
 

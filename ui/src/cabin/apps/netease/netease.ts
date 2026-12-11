@@ -117,6 +117,8 @@ interface NeteaseState {
   volume: Volume
   /** The level a fade holds the sound at (1: none), as the cab's players' `sendVolume` sets it. */
   fade: number
+  /** What the song plays at (Hi-Res / 无损 / 320K / 128K), as the layer's own answer said. */
+  quality: string
 
   /** The account, once the layer has said (`null` until then). */
   account: Account | null
@@ -191,6 +193,7 @@ export const useNetease = create<NeteaseState>()(() => ({
   playback: null,
   volume: startVolume(keptVolume()),
   fade: 1,
+  quality: '',
   account: null,
   signIn: null,
   liked: null,
@@ -324,6 +327,7 @@ function begin(context: PlayContext | null, tracks: Song[], index: number, direc
       direction,
       sound: 'loading',
     },
+    quality: '',
   })
   // A fade left running by a pause must not follow the new song (see `endFade`).
   endFade()
@@ -350,6 +354,8 @@ async function startSound(song: Song): Promise<void> {
     unsing(song)
     return
   }
+  // The tier the layer's answer named (Hi-Res / 无损 / 320K / 128K): the app shows what it really plays at.
+  useNetease.setState({ quality: source.quality || '' })
   audio.load(source.url, 0)
   // It starts now. Handing `audio.ts` the address isn't playing: its `canplay` only plays the song when the
   // app already said it wants sound (`wantPlaying`, set by `play`), so a song begun here never started —

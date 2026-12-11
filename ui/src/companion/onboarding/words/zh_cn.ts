@@ -172,6 +172,12 @@ export const words: Words = {
     finishInWindow: '请在 Apple Music 窗口中完成登录',
     signingIn: { title: '正在登录 Apple Music', text: '请在 Apple Music 窗口中继续' },
   },
+  kuwo: {
+    title: '登录酷我音乐',
+    sub: '可选。登录后，就能在卡车屏幕上用自己的歌单，以及账号能播放的歌曲收听酷我音乐。登录在单独的窗口中进行，用的是酷我自己的页面，WestPlay 看不到你的账号信息。',
+    finishInWindow: '请在酷我窗口中完成登录',
+    signingIn: { title: '正在登录酷我音乐', text: '请在酷我窗口中继续' },
+  },
   launch: {
     title: '一切就绪',
     done: '完成',

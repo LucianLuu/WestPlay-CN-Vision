@@ -45,6 +45,26 @@ REFERERS = {
     "/weapi/song/lyric": "https://music.163.com/song/",
 }
 
+# The tiers the level route names, and what the cab shows for each (the service's own `data[0].level`).
+_QUALITY_LABELS = {
+    "hires": "Hi-Res",
+    "lossless": "无损",
+    "exhigh": "320K",
+    "higher": "192K",
+    "standard": "128K",
+}
+
+# The plain route answers with a bitrate instead of a tier: read the label back out of it.
+_QUALITY_BY_BR = ((900000, "无损"), (300000, "320K"), (170000, "192K"))
+
+
+def _quality_of(br: int) -> str:
+    """The label for a bitrate the service sent (`320002` and 128k free files both happen)."""
+    for at_least, label in _QUALITY_BY_BR:
+        if br >= at_least:
+            return label
+    return "128K" if br else ""
+
 
 class NeteaseError(Exception):
     """The service refused a call, or answered something that isn't JSON."""
@@ -194,6 +214,50 @@ class Client:
             "/weapi/song/enhance/player/url",
             {"ids": listing, "br": quality, "csrf_token": ""},
         )
+
+    def song_url_best(self, song_id: int) -> dict:
+        """Where a song's audio is, at the best quality the account may hear.
+
+        The plain route above asks a number (kbps) and is answered with whatever the service feels like
+        sending, which is why a signed-in account never heard its own 无损 through it. The level route
+        (`/weapi/song/enhance/player/url/v1`) asks a *tier* and answers with the tier it really gave
+        (`data[0].level`), so the ladder is asked from the top down and the best answer kept: an account
+        with 黑胶 gets 无损/Hi-Res, one without is handed 320K, a paid-only song its trial (128K). `quality`
+        is the label the cab shows, from the tier the service itself named rather than the one asked.
+        """
+        listing = json.dumps([song_id], separators=(",", ":"))
+        best: dict = {}
+        last: dict = {}
+        for level in ("hires", "lossless", "exhigh", "higher", "standard"):
+            try:
+                answer = self.call(
+                    "/weapi/song/enhance/player/url/v1",
+                    {"ids": listing, "level": level, "encodeType": "flac", "csrf_token": ""},
+                )
+            except NeteaseError as error:
+                last = {"code": -1, "url": "", "reason": str(error)}
+                continue
+            entry = (answer.get("data") or [{}])[0]
+            last = entry or last
+            if not entry.get("url"):
+                continue
+            given = str(entry.get("level") or "")
+            entry["quality"] = _QUALITY_LABELS.get(given) or _quality_of(entry.get("br") or 0)
+            if (entry.get("br") or 0) >= (best.get("br") or 0):
+                best = entry
+            # The tier asked for is the tier given: nothing better is on offer for this account.
+            if given == level:
+                break
+        if best.get("url"):
+            return {"data": [best]}
+        # The level route knows nothing about it (an old or odd file): the plain route still opens it.
+        try:
+            answer = self.song_url([song_id], 320000)
+        except NeteaseError as error:
+            return {"data": [{"code": -1, "url": "", "reason": str(error)}]}
+        entry = (answer.get("data") or [{}])[0]
+        entry.setdefault("quality", _quality_of(entry.get("br") or 0))
+        return {"data": [entry]}
 
     def toplists(self) -> dict:
         """Every chart the service has, with a first page of each one's songs."""

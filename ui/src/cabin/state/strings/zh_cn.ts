@@ -532,6 +532,7 @@ export const strings: Strings = {
     timetable: '客运时刻表',
     douyin: '抖音',
     kugou: '酷狗音乐',
+    kuwo: '酷我音乐',
     calendar: '日历',
     weather: '天气',
     settings: '设置',

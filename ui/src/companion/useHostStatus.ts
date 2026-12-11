@@ -38,6 +38,10 @@ export interface HostStatus {
   /** The same of Apple Music: signed in or not (`null`: not known yet), and Apple's sign-in window open. */
   appleMusicSignedIn: boolean | null
   appleMusicSigningIn: boolean
+  /** The same of Kuwo Music, whose account is its layer's (`/kuwo/health`; `null`: its layer isn't running),
+   * and whether its sign-in page is open in a window on the desktop. */
+  kuwoSignedIn: boolean | null
+  kuwoSigningIn: boolean
   /** The map of the profile played (mirrors `westplay_host::maps::MapStatus`). */
   map: MapStatus
   /** The map the cab shows: its folder in WestPlay's maps, and when it was built (seconds since 1970;
@@ -150,6 +154,16 @@ export function appleMusicSignIn(): Promise<void> {
 /** Signs Apple Music out. */
 export function appleMusicSignOut(): Promise<void> {
   return call('apple_music_sign_out')
+}
+
+/** Opens Kuwo Music's sign-in page (the layer's own) in a window on the desktop. */
+export function kuwoSignIn(): Promise<void> {
+  return call('kuwo_sign_in')
+}
+
+/** Signs Kuwo Music out, on its layer. */
+export function kuwoSignOut(): Promise<void> {
+  return call('kuwo_sign_out')
 }
 
 /** Opens the support page (Kreosus) in the player's browser. */

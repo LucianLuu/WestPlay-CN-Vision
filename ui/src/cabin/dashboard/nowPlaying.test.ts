@@ -11,6 +11,7 @@ const none: Record<NowPlayingSource, boolean> = {
   qqMusic: false,
   netease: false,
   kugou: false,
+  kuwo: false,
   player: false,
   radio: false,
 }

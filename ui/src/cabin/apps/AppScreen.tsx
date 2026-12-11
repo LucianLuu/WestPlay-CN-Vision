@@ -8,6 +8,7 @@ import { useLanguage, useText } from '../state/text'
 import { isCopied, noteOpened, openedBefore, saveCopy, savedCopy } from './launchCopies'
 import { MusicApp } from './music/MusicApp'
 import { KugouApp } from './kugou/KugouApp'
+import { KuwoApp } from './kuwo/KuwoApp'
 import { NeteaseApp } from './netease/NeteaseApp'
 import { QqApp } from './qq/QqApp'
 import { PlayerApp } from './player/PlayerApp'
@@ -110,6 +111,10 @@ function AppContent({ app }: { app: AppId }) {
       // the local layer (the same layer's kugou routes), its player this page's own `Audio`, its words NetEase's
       // words page. It stood as the site in the host's WebView before.
       return <KugouApp />
+    case 'kuwo':
+      // Kuwo Music, drawn by the page itself (pps/kuwo): the same pattern as KuGou's — the local layer's
+      // kuwo routes, this page's own Audio, NetEase's words page.
+      return <KuwoApp />
     // The truck's own condition, from the game's telemetry.
     case 'vehicle':
       return <VehicleApp />

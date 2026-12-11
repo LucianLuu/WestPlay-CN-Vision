@@ -176,6 +176,12 @@ export const words: Words = {
     finishInWindow: 'Finish signing in in the Apple Music window',
     signingIn: { title: 'Signing in to Apple Music', text: 'Continue in the Apple Music window' },
   },
+  kuwo: {
+    title: 'Sign in to Kuwo Music',
+    sub: 'Optional. Sign in to play Kuwo Music on the truck’s screen, with your own playlists and the songs your account can play. You sign in on Kuwo’s own page in a separate window, and WestPlay never sees your account.',
+    finishInWindow: 'Finish signing in in the Kuwo window',
+    signingIn: { title: 'Signing in to Kuwo Music', text: 'Continue in the Kuwo window' },
+  },
   launch: {
     title: 'You’re all set',
     done: 'Done',

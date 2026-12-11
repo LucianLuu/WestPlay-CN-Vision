@@ -111,6 +111,8 @@ export interface AudioSource {
   url: string
   bitrate: number
   size: number
+  /** The tier the service really gave (Hi-Res / 无损 / 320K / 128K). */
+  quality: string
   code: number | null
 }
 

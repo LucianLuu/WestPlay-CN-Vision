@@ -218,7 +218,7 @@ export const words: CompanionWords = {
       screen: 'Turn WestPlay on or off, and see whether the game and your truck’s screen are connected.',
       controls: 'Change the key you hold, and how fast the pointer moves.',
       customize: 'Add your own wallpapers and app icons, and choose which ones your screen shows.',
-      accounts: 'Sign in to YouTube, Spotify and Apple Music whenever you like.',
+      accounts: 'Sign in to YouTube, Spotify, Apple Music and Kuwo Music whenever you like.',
       map: 'Your map, made from your game. It’s prepared again when the game or your map mods change.',
       setup: 'Where WestPlay is installed, with Reinstall and Uninstall if you ever need them.',
       about: 'Your version, and a report to copy if something isn’t right.',

@@ -184,6 +184,13 @@ export interface Words {
     finishInWindow: string
     signingIn: Note
   }
+  /** Kuwo Music's: its sign-in page is its own layer's, in a window on the desktop. */
+  kuwo: {
+    title: string
+    sub: string
+    finishInWindow: string
+    signingIn: Note
+  }
   launch: {
     title: string
     done: string

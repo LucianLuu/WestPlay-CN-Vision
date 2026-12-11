@@ -980,6 +980,22 @@
   flex: none;
 }
 
+/* The tier this song really plays at (无损 / 320K / 128K), as the layer's own answer said. */
+.kg-quality {
+  flex: none;
+  font-style: normal;
+  font-size: var(--kg-type-caption);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  line-height: 1.5;
+  margin-left: 6px;
+  vertical-align: 1px;
+  color: #041018;
+  background: var(--kg-blue);
+}
+
 .kg-foot-button {
   display: grid;
   place-items: center;

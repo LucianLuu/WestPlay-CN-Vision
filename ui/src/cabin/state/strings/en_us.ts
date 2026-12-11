@@ -535,6 +535,7 @@ export const strings: Strings = {
     timetable: 'Timetable',
     douyin: 'Douyin',
     kugou: 'Kugou Music',
+    kuwo: 'Kuwo Music',
     calendar: 'Calendar',
     weather: 'Weather',
     settings: 'Settings',

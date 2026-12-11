@@ -1028,6 +1028,10 @@ export interface AppleMusicPlayback {
   /** The player's own choice of it: a fade may lower `volume`, this one only the player sets (the
    * host keeps it for the next start). */
   chosen?: number
+
+  /** The tier the file playing really is (`"HQ"` 320 k, `"SQ"` lossless; empty: the plain 128 k one,
+   * which the app marks nothing for). QQ Music's own names for its tiers. */
+  quality?: string
 }
 
 /** What the YouTube Music app asks of YouTube Music's web player (`westplay_host::youtube_music::Command`), run

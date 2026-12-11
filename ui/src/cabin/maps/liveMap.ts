@@ -105,6 +105,9 @@ const PUCK_FROM_TOP = 0.66
 /** How quickly the map turns after the truck (ms): slow enough to feel calm, quick enough to keep up. */
 const BEARING_TAU_MS = 450
 const ZOOM_TAU_MS = 1500
+/** A zoom this close to the one asked for counts as settled, zoom levels: under it a plugin's new padding is taken
+ * (liveMap's `pluginPadding`). */
+const ZOOM_SETTLED = 0.02
 const SAMPLES_KEPT = 8
 /** Place names' type size (a second line smaller: labelLines; both times the player's text size,
  * `nameScale`), and halo (maps.css), and the space kept between two names, pixels. */
@@ -206,6 +209,9 @@ interface LiveMap {
   browsedFrom: number
   /** The glide back onto the truck: where it set off from, and when. */
   glide: { from: CameraPose; fromTop: number; started: number } | null
+  /** A plugin's padding in force (its `camera.padding`), held while the zoom is still moving: a padding changed
+   * mid-zoom makes the viewport be laid out again every frame, and the zoom steps (owner 2026-12-11). */
+  pluginPadding: Partial<{ top: number; bottom: number; left: number; right: number }> | null
   /** Following north up, from above (the compass tapped), rather than behind the truck; the arrow brings the
    * chase view back. */
   northUp: boolean
@@ -390,6 +396,7 @@ function create(data: MapData, appearance: Appearance): LiveMap {
     zoomOffset: 0,
     browsedFrom: 0,
     glide: null,
+    pluginPadding: null,
     northUp: false,
     flat: useMapFlat.getState().flat,
     labelsPlacedFor: null,
@@ -586,8 +593,8 @@ function setInteractive(target: LiveMap, interactive: boolean) {
  * itself has loaded, MapLibre refuses paint changes, and the next frame tries again. (Its "is the style
  * loaded" check also waits for every tile, which never settles while driving: a switch made then was lost.)
  */
-function syncAppearance(target: LiveMap) {
-  if (target.painted === target.wanted) return
+function syncAppearance(target: LiveMap, again = false) {
+  if (!again && target.painted === target.wanted) return
   try {
     for (const { layer, property, value } of paintFor(target.wanted, Boolean(target.map.getSource(SURFACE_SOURCE)), target.sizes.icons)) {
       target.map.setPaintProperty(layer, property, value)
@@ -886,7 +893,9 @@ let pluginContext: MapContext | null = null
 providePluginMap(
   () => pluginContext,
   () => {
-    if (live) syncAppearance(live)
+    // A plugin's paint came off this map: its own palette's put back whether the appearance changed or not (a
+    // plugin recoloured the layers without the page knowing, owner 2026-12-11).
+    if (live) syncAppearance(live, true)
   },
 )
 
@@ -1456,14 +1465,20 @@ function updateCamera(target: LiveMap, now: number, dt: number) {
   // Behind the truck: facing its way, tilted, the truck low on the screen. North up: from above, the truck in
   // the middle.
   const pitch = asked?.pitch ?? followPitch(target.northUp, target.flat)
+  // The plugin's padding in force: a new one is taken once the zoom has settled (see `pluginPadding`). Held, the
+  // viewport isn't laid out again under a zoom still moving — a wheel notch or the buttons here, which change the
+  // zoom every frame while it damps.
+  const settled = !target.camera || Math.abs(target.camera.zoom - zoom) <= ZOOM_SETTLED
+  if (settled) target.pluginPadding = asked?.padding ?? null
+  const held = target.pluginPadding
   const wanted = target.northUp
     ? { bearing: 0, pitch, top: 0 }
     : { bearing, pitch, top: height * (PUCK_FROM_TOP - 0.5) * 2 }
   const padding = {
-    top: asked?.padding?.top ?? wanted.top,
-    bottom: asked?.padding?.bottom ?? 0,
-    left: asked?.padding?.left ?? 0,
-    right: asked?.padding?.right ?? 0,
+    top: held?.top ?? wanted.top,
+    bottom: held?.bottom ?? 0,
+    left: held?.left ?? 0,
+    right: held?.right ?? 0,
   }
 
   if (target.mode === 'return' && target.glide) {

@@ -138,6 +138,22 @@ pub const KUGOU: Site = Site {
     cookie_origins: &[],
     signing_out: false,
 };
+/// Kuwo Music's sign-in: the same as KuGou's — its own layer's page (`netease_layer`, `/kuwo/login`), the
+/// site's own way in (a mobile number and its text message, by password too), in a window of WestPlay's on
+/// the PC's desktop. Nothing of the account passes through WestPlay: the page talks to the layer, and the
+/// layer to the site. The page says `{"signedIn":true}` once the layer is signed in, and closes itself.
+pub const KUWO: Site = Site {
+    sign_in: "http://127.0.0.1:8788/kuwo/login",
+    title: "Sign in to Kuwo Music - WestPlay",
+    home: "http://127.0.0.1:8788/kuwo/login",
+    not_yet: None,
+    // A site whose page says it's signed in: what earns the message handler. The page does the telling itself.
+    page_says: Some("/* The page itself says when it is signed in. */"),
+    // 微信扫码（页面上的「微信扫码登录」把窗口带到酷我自己的微信 OAuth 页）：扫完码，账号的 cookie
+    // 先落在 `i.kuwo.cn` 的回调页上，再跳回 `www.kuwo.cn`，两处都要读（`lib.rs` 每两秒取一次）。
+    cookie_origins: &["https://www.kuwo.cn/", "https://i.kuwo.cn/"],
+    signing_out: false,
+};
 const CLASS: windows::core::PCWSTR = w!("WestPlaySignIn");
 const SIZE: (i32, i32) = (520, 760);
 /// Windows' message for the mouse leaving a window that asked to be told (its value, from WinUser.h).

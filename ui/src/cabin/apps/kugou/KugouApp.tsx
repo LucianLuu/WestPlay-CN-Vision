@@ -867,6 +867,7 @@ function PlayerBar({ aside }: { aside: boolean }) {
   const sound = useKuGou((state) => state.sound)
   const position = useKuGou((state) => state.position)
   const duration = useKuGou((state) => state.duration)
+  const quality = useKuGou((state) => state.quality)
   const song = playback ? playback.tracks[playback.index] : undefined
   if (!playback || !song) {
     return (
@@ -887,7 +888,10 @@ function PlayerBar({ aside }: { aside: boolean }) {
           )}
         </span>
         <span className="kg-foot-text">
-          <strong>{song.name}</strong>
+          <strong>
+            {song.name}
+            {quality ? <em className="kg-quality">{quality}</em> : null}
+          </strong>
           <small>{song.artists.join(' / ')}</small>
         </span>
       </button>

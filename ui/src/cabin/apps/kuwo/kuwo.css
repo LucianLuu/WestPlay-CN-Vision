@@ -1,0 +1,1151 @@
+/* Kuwo Music's app (KuwoApp.tsx): the site's own look — a dark ground, its cyan-blue for what is on and what
+   plays, covers in rounded squares, the recommendations a grid of them, and the player at the foot.
+
+   The look is Kuwo's own, dark, whatever the shell's appearance is (its client and its web player are dark too):
+   nothing here reads the shell's light values.
+
+   Every rule is scoped to the app (`.kw-app …`), so the cab's own defaults never come through. */
+
+.kw-app {
+  --kw-base: #080d13;
+  --kw-raised: #0e1620;
+  --kw-raised-2: #121d29;
+  --kw-line: rgb(255 255 255 / 0.08);
+  --kw-text: #eef4fa;
+  --kw-dim: #93a3b4;
+  --kw-faint: rgb(255 255 255 / 0.42);
+  --kw-track: rgb(255 255 255 / 0.14);
+  --kw-blue: #1fc3ff;
+  --kw-blue-deep: #0a9ad4;
+  --kw-blue-soft: rgb(31 195 255 / 0.14);
+  --kw-gold: #ffc94d;
+  --kw-shadow: 0 18px 44px rgb(0 0 0 / 0.5);
+
+  --kw-type-title: calc(38px * var(--text-scale, 1));
+  --kw-type-section: calc(30px * var(--text-scale, 1));
+  --kw-type-body: calc(25px * var(--text-scale, 1));
+  --kw-type-label: calc(21px * var(--text-scale, 1));
+  --kw-type-small: calc(18px * var(--text-scale, 1));
+  --kw-type-caption: calc(15px * var(--text-scale, 1));
+
+  --kw-corner: 12px;
+  --kw-corner-card: 16px;
+  --kw-foot-height: 96px;
+  --kw-ease: cubic-bezier(0.3, 0, 0, 1);
+
+  font-family: 'Figtree Variable', 'Instrument Sans Variable', 'Inter Variable', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  border-radius: var(--panel-radius);
+  background:
+    radial-gradient(120% 80% at 78% -20%, rgb(31 195 255 / 0.14), transparent 60%),
+    var(--kw-base);
+  color: var(--kw-text);
+  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+  container-type: size;
+  position: relative;
+}
+
+.kw-app button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+}
+
+.kw-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- the top bar -------------------------------------------------------------------------------------------- */
+
+.kw-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px 8px;
+}
+
+.kw-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+/* The brand's round mark (owner 2026-12-11): 酷我's own logo, a transparent PNG, so it needs no plate, corner or
+   shadow of ours — it would only show as a box behind the circle. */
+.kw-brand-mark {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.kw-brand-name {
+  font-size: var(--kw-type-body);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.kw-round {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-text);
+  background: var(--kw-raised);
+  border: 1px solid var(--kw-line);
+}
+
+.kw-round:hover {
+  background: var(--kw-raised-2);
+}
+
+.kw-tabs {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.kw-tab {
+  padding: 12px 24px;
+  border-radius: 999px;
+  font-size: var(--kw-type-body);
+  color: var(--kw-dim);
+  /* 2026-12-11 玩家：推荐/最近播放这两个字太小了，在车机屏上不好点。字大一级，整颗按钮也垫高到能点中。 */
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.kw-tab:hover {
+  color: var(--kw-text);
+}
+
+.kw-tab.on {
+  color: #041018;
+  font-weight: 650;
+  background: var(--kw-blue);
+}
+
+.kw-search {
+  flex: 1 1 auto;
+  min-width: 120px;
+  max-width: 460px;
+}
+
+/* 窄面板（车机那个 16:9 的页面就是）：三个 tab（推荐 / 最近播放 / 我的歌单）要一起留在这一行里，
+   所以这里把字与内边距收一点、牌子只留标记，搜索框也肯再窄一些。桌子上的宽窗口仍用上面的尺寸。 */
+@container (max-width: 820px) {
+  .kw-top {
+    gap: 10px;
+  }
+
+  .kw-tab {
+    padding: 11px 18px;
+    font-size: var(--kw-type-label);
+    min-height: 48px;
+  }
+
+  .kw-brand-name {
+    display: none;
+  }
+
+  .kw-search {
+    min-width: 96px;
+    max-width: none;
+  }
+}
+
+.kw-account {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-dim);
+  background: var(--kw-raised);
+  border: 1px solid var(--kw-line);
+}
+
+.kw-account.on {
+  color: var(--kw-blue);
+  border-color: rgb(31 195 255 / 0.4);
+}
+
+.kw-account-face {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: var(--kw-type-small);
+  color: #041018;
+  background: var(--kw-blue);
+}
+
+.kw-account-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* --- the page ---------------------------------------------------------------------------------------------- */
+
+.kw-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 20px 16px;
+  scrollbar-width: none;
+}
+
+.kw-body::-webkit-scrollbar {
+  width: 0;
+}
+
+.kw-home.away {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.kw-section {
+  margin: 10px 0 14px;
+  font-size: var(--kw-type-section);
+  font-weight: 650;
+}
+
+.kw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 18px 16px;
+}
+
+.kw-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kw-card-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: var(--kw-corner-card);
+  overflow: hidden;
+  background: var(--kw-raised);
+  box-shadow: var(--kw-shadow);
+}
+
+.kw-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s var(--kw-ease);
+}
+
+.kw-card:hover .kw-card-cover img {
+  transform: scale(1.04);
+}
+
+.kw-card-plays {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 999px;
+  font-size: var(--kw-type-caption);
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(8px);
+}
+
+.kw-card-plays svg {
+  width: 14px;
+  height: 14px;
+}
+
+.kw-card-name {
+  display: block;
+  font-size: var(--kw-type-body);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-card-meta {
+  display: block;
+  font-size: var(--kw-type-caption);
+  color: var(--kw-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-blank {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: calc(30px * var(--text-scale, 1));
+  color: var(--kw-faint);
+  background: var(--kw-raised-2);
+}
+
+/* --- a page of songs -------------------------------------------------------------------------------------- */
+
+.kw-list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.kw-list-head {
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+  padding: 6px 0 16px;
+}
+
+.kw-list-cover {
+  flex: none;
+  width: 148px;
+  height: 148px;
+  border-radius: var(--kw-corner-card);
+  overflow: hidden;
+  background: var(--kw-raised);
+  box-shadow: var(--kw-shadow);
+}
+
+.kw-list-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kw-list-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kw-list-text h2 {
+  margin: 0;
+  font-size: var(--kw-type-title);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.kw-list-text p {
+  margin: 0;
+  font-size: var(--kw-type-small);
+  color: var(--kw-dim);
+}
+
+.kw-play-all {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 20px 10px 16px;
+  border-radius: 999px;
+  font-size: var(--kw-type-label);
+  font-weight: 650;
+  color: #041018;
+  background: var(--kw-blue);
+  box-shadow: 0 8px 22px rgb(31 195 255 / 0.28);
+}
+
+.kw-play-all svg {
+  width: 18px;
+  height: 18px;
+}
+
+.kw-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kw-row + .kw-row {
+  border-top: 1px solid var(--kw-line);
+}
+
+.kw-row-hit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 8px;
+  border-radius: var(--kw-corner);
+}
+
+.kw-row-hit:hover {
+  background: var(--kw-raised);
+}
+
+.kw-row.on .kw-row-hit {
+  background: var(--kw-blue-soft);
+}
+
+.kw-row-num {
+  flex: none;
+  width: 30px;
+  font-size: var(--kw-type-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--kw-faint);
+  text-align: end;
+}
+
+.kw-row.on .kw-row-num {
+  color: var(--kw-blue);
+}
+
+.kw-row-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kw-row-text strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--kw-type-body);
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-row.on .kw-row-text strong {
+  color: var(--kw-blue);
+}
+
+.kw-row-text small {
+  font-size: var(--kw-type-small);
+  color: var(--kw-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-row-time {
+  flex: none;
+  font-size: var(--kw-type-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--kw-faint);
+}
+
+.kw-vip,
+.kw-sq,
+.kw-quality {
+  flex: none;
+  font-style: normal;
+  font-size: var(--kw-type-caption);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  line-height: 1.5;
+}
+
+.kw-vip {
+  color: #3a2600;
+  background: var(--kw-gold);
+}
+
+.kw-sq {
+  color: var(--kw-blue);
+  background: var(--kw-blue-soft);
+  border: 1px solid rgb(31 195 255 / 0.4);
+}
+
+.kw-quality {
+  color: #041018;
+  background: var(--kw-blue);
+}
+
+.kw-more {
+  align-self: center;
+  margin: 16px 0 8px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  font-size: var(--kw-type-label);
+  color: var(--kw-text);
+  background: var(--kw-raised);
+  border: 1px solid var(--kw-line);
+}
+
+.kw-note {
+  margin: 26px 4px;
+  font-size: var(--kw-type-body);
+  color: var(--kw-dim);
+}
+
+/* 我的歌单页顶上：一个按钮，按下去开自己那个贴链接的窗口（车机上输入框不好粘贴）。 */
+.kw-import-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 2px 0 12px;
+}
+
+.kw-import-open {
+  flex: none;
+  padding: 11px 24px;
+  border-radius: 999px;
+  font-size: var(--kw-type-label);
+  font-weight: 650;
+  color: var(--kw-text);
+  background: var(--kw-raised);
+  border: 1px solid rgb(31 195 255 / 0.34);
+}
+
+.kw-import-open:active {
+  color: #041018;
+  background: var(--kw-blue);
+}
+
+.kw-import-hint {
+  font-size: var(--kw-type-caption);
+  color: var(--kw-faint);
+}
+
+.kw-import-card {
+  width: min(640px, calc(100% - 48px));
+}
+
+.kw-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 60px 20px;
+  font-size: var(--kw-type-body);
+  color: var(--kw-dim);
+}
+
+.kw-failed button {
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: var(--kw-type-label);
+  color: #041018;
+  background: var(--kw-blue);
+}
+
+/* --- the bar at the foot ------------------------------------------------------------------------------------ */
+
+.kw-foot {
+  flex: none;
+  height: var(--kw-foot-height);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  border-top: 1px solid var(--kw-line);
+  background: linear-gradient(180deg, rgb(14 22 32 / 0.9), rgb(8 13 19 / 1));
+}
+
+.kw-foot.empty,
+.kw-foot.away {
+  justify-content: center;
+  color: var(--kw-faint);
+  font-size: var(--kw-type-small);
+}
+
+.kw-foot.empty p,
+.kw-foot.away p {
+  margin: 0;
+}
+
+.kw-foot.away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kw-foot-song {
+  flex: 0 1 34%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.kw-foot-cover {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--kw-raised);
+}
+
+.kw-foot-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kw-foot-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kw-foot-text strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--kw-type-body);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-foot-text small {
+  font-size: var(--kw-type-small);
+  color: var(--kw-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-foot-controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kw-foot-button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-text);
+}
+
+.kw-foot-button:hover {
+  background: var(--kw-raised);
+}
+
+.kw-foot-play {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #041018;
+  background: var(--kw-blue);
+  box-shadow: 0 8px 22px rgb(31 195 255 / 0.3);
+}
+
+.kw-foot-lyric {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-dim);
+}
+
+/* 我的歌单的心形（播放条与全屏都用它）：收起时是灰线，存了就亮成酷我的蓝。 */
+.kw-foot-heart {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-dim);
+}
+
+.kw-foot-heart:hover {
+  background: var(--kw-raised);
+  color: var(--kw-text);
+}
+
+.kw-foot-heart.on,
+.kw-now-side.on {
+  color: var(--kw-blue);
+}
+
+.kw-bar {
+  flex: 1 1 auto;
+  min-width: 80px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kw-bar-time {
+  flex: none;
+  font-size: var(--kw-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--kw-faint);
+}
+
+.kw-bar-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--kw-track);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kw-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--kw-blue-deep), var(--kw-blue));
+}
+
+.kw-bar-knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+}
+
+.kw-spin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgb(4 16 24 / 0.25);
+  border-top-color: #041018;
+  animation: kw-spin 0.8s linear infinite;
+}
+
+@keyframes kw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.kw-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--kw-foot-height) + 18px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: var(--kw-type-small);
+  color: var(--kw-text);
+  background: rgb(18 29 41 / 0.94);
+  border: 1px solid var(--kw-line);
+  box-shadow: var(--kw-shadow);
+}
+
+/* --- the account ------------------------------------------------------------------------------------------- */
+
+.kw-login {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(3 7 11 / 0.66);
+  backdrop-filter: blur(14px);
+  z-index: 4;
+}
+
+.kw-login-card {
+  width: min(520px, calc(100% - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px 20px;
+  border-radius: 22px;
+  background: var(--kw-raised);
+  border: 1px solid var(--kw-line);
+  box-shadow: var(--kw-shadow);
+}
+
+.kw-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kw-login-head h2 {
+  margin: 0;
+  font-size: var(--kw-type-section);
+  font-weight: 680;
+}
+
+.kw-login-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--kw-base);
+  border: 1px solid var(--kw-line);
+}
+
+.kw-login-tabs button {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 999px;
+  font-size: var(--kw-type-small);
+  color: var(--kw-dim);
+  text-align: center;
+}
+
+.kw-login-tabs button.on {
+  color: #041018;
+  font-weight: 650;
+  background: var(--kw-blue);
+}
+
+.kw-login-in {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kw-login-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.kw-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: var(--kw-corner);
+  font: inherit;
+  font-size: var(--kw-type-small);
+  color: var(--kw-text);
+  background: var(--kw-base);
+  border: 1px solid var(--kw-line);
+  outline: none;
+}
+
+.kw-field:focus {
+  border-color: var(--kw-blue);
+}
+
+.kw-captcha {
+  flex: none;
+  width: 116px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--kw-corner);
+  font-size: var(--kw-type-caption);
+  color: var(--kw-dim);
+  background: #fff;
+}
+
+.kw-captcha img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kw-send {
+  flex: none;
+  padding: 11px 16px;
+  border-radius: var(--kw-corner);
+  font-size: var(--kw-type-small);
+  color: var(--kw-text);
+  background: var(--kw-raised-2);
+  border: 1px solid var(--kw-line);
+  white-space: nowrap;
+}
+
+.kw-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kw-login-go {
+  padding: 12px 0;
+  border-radius: var(--kw-corner);
+  font-size: var(--kw-type-label);
+  font-weight: 650;
+  color: #041018;
+  background: var(--kw-blue);
+  text-align: center;
+}
+
+.kw-login-go.plain {
+  color: var(--kw-text);
+  background: var(--kw-raised-2);
+  border: 1px solid var(--kw-line);
+}
+
+.kw-login-go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.kw-login-said {
+  margin: 0;
+  min-height: 1.6em;
+  font-size: var(--kw-type-caption);
+  color: #ffb4b4;
+  text-align: center;
+}
+
+.kw-login-said.quiet {
+  color: var(--kw-faint);
+}
+
+.kw-login-note {
+  margin: 0;
+  font-size: var(--kw-type-small);
+  color: var(--kw-dim);
+}
+
+/* --- Now Playing, over the app --------------------------------------------------------------------------- */
+
+.kw-now {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  background: var(--kw-base);
+}
+
+.kw-now-backdrop {
+  position: absolute;
+  inset: -8%;
+  background-size: cover;
+  background-position: center;
+  filter: blur(58px) saturate(1.25);
+  opacity: 0.42;
+  transform: scale(1.1);
+}
+
+.kw-now-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(8 13 19 / 0.72), rgb(8 13 19 / 0.96));
+}
+
+.kw-now-inner {
+  position: relative;
+  height: 100%;
+  display: flex;
+  gap: 26px;
+  padding: 26px 28px;
+  box-sizing: border-box;
+}
+
+.kw-now-left {
+  flex: 0 0 40%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.kw-now-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.kw-now-cover {
+  width: min(100%, 300px);
+  aspect-ratio: 1;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--kw-raised);
+  box-shadow: 0 24px 50px rgb(0 0 0 / 0.55);
+}
+
+.kw-now-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kw-now-text h2 {
+  margin: 0;
+  font-size: var(--kw-type-title);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kw-now-text p {
+  margin: 4px 0 0;
+  font-size: var(--kw-type-body);
+  color: var(--kw-dim);
+}
+
+.kw-now-text small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--kw-type-caption);
+  color: var(--kw-faint);
+}
+
+.kw-now-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.kw-now-side {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--kw-text);
+}
+
+.kw-now-side:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.kw-now-play {
+  width: 74px;
+  height: 74px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #041018;
+  background: var(--kw-blue);
+  box-shadow: 0 12px 30px rgb(31 195 255 / 0.34);
+}
+
+.kw-now-volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.kw-now-volume input {
+  flex: 1 1 auto;
+  accent-color: var(--kw-blue);
+}
+
+.kw-now-volume-num {
+  flex: none;
+  width: 34px;
+  font-size: var(--kw-type-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--kw-faint);
+  text-align: end;
+}
+
+.kw-now-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  padding-bottom: 8px;
+}
+
+.kw-lyrics-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  background: none;
+  color: var(--kw-text);
+}
+
+/* 2026-11-11 玩家（再改）：歌词「一个词占一行」太割裂，要最初的样式，只修这一处——让词栏铺满右侧整块，
+   长句到边再换行。共享那一列（`.ne-app .ne-lyrics`）宽是 `min(560px, 44cqw)`，`cqw` 量的是最近的一层容器
+   （在这里就是 `.kw-lyrics-shell` 自己），于是只拿到词栏的四成宽，英文句子就被挤成一行一个词。
+   选择器压过 `.ne-app .ne-lyrics` 那一对（同特异度时谁后进来谁赢，而 `netease.css` 是后进的那一份）。 */
+.kw-app .kw-lyrics-shell .ne-lyrics {
+  width: 100%;
+  max-width: none;
+}
+
+/* 词栏是网易云那棵样式树（`.ne-app`），而它的底色跟着车机的浅色外观走：浅色下这层 `.ne-app` 自己刷成
+   一块奶白（`--ne-base: #f6f6f8`），于是酷我这一页右边凭空多出一张白卡，跟左边暗色的播放区割成两半
+   （玩家截图，2026-12-11）。酷我这一页不分深浅，一直是暗的：词栏透明，字按这一页的墨色压回来。 */
+.kw-app .kw-now .kw-now-words .kw-lyrics-shell {
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+  color: var(--kw-text);
+}
+
+.kw-app .kw-now .kw-now-words .kw-lyrics-shell .ne-lyric {
+  color: rgb(255 255 255 / 0.45);
+}
+
+.kw-app .kw-now .kw-now-words .kw-lyrics-shell .ne-lyric.sung {
+  color: rgb(255 255 255 / 0.62);
+}
+
+.kw-app .kw-now .kw-now-words .kw-lyrics-shell .ne-lyric.now {
+  color: #fff;
+}
+
+.kw-app .kw-now .kw-now-words .kw-lyrics-shell .ne-lyric-translation {
+  color: rgb(255 255 255 / 0.4);
+}
+
+.kw-lyrics-shell .ne-lyrics-card {
+  background: rgb(255 255 255 / 0.04);
+  border-color: var(--kw-line);
+}
+
+/* A narrow box (the app's own panel is 16:9 on a truck's screen): the words under, not beside. */
+@container (max-width: 900px) {
+  .kw-now-left {
+    flex: 0 0 46%;
+  }
+
+  .kw-now-cover {
+    width: min(100%, 220px);
+  }
+}

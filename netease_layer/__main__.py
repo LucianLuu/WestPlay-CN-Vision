@@ -19,7 +19,7 @@ import signal
 import sys
 import threading
 
-from . import kugou, server
+from . import kugou, kuwo, server
 
 # Where the account's cookie is kept between runs, under the state folder WestPlay gives.
 STATE_FILE = "netease-account.json"
@@ -92,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     _save_forever(folder)
     # KuGou's own account (its token), kept in the same folder the NetEase one is.
     kugou.configure(str(folder))
+    # Kuwo's own account (its cookies), kept in the same folder too.
+    kuwo.configure(str(folder))
 
     try:
         instance = server.serve(args.port)

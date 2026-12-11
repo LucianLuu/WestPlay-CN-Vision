@@ -215,7 +215,7 @@ export const words: CompanionWords = {
       screen: '开启或关闭 WestPlay，并查看游戏和卡车屏幕是否已连接。',
       controls: '更改要按住的键，以及指针移动的速度。',
       customize: '添加你自己的壁纸和应用图标，并选择屏幕上显示哪些。',
-      accounts: '随时登录 YouTube、Spotify 和 Apple Music。',
+      accounts: '随时登录 YouTube、Spotify、Apple Music 和酷我音乐。',
       map: '根据游戏制作的地图。游戏或地图模组变化时，会重新准备。',
       setup: 'WestPlay 的安装位置。需要时可在这里重新安装或卸载。',
       about: '当前版本，以及出问题时可复制发送的报告。',

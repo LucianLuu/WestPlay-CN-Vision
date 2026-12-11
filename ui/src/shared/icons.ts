@@ -24,6 +24,7 @@ export type AppIconRole =
   | 'player'
   | 'douyin'
   | 'kugou'
+  | 'kuwo'
   | 'safari'
 
 /** Each role's files' name. */
@@ -49,6 +50,7 @@ const FILES: Record<AppIconRole, string> = {
   // The two slots of their own: a clip card for Douyin, a note on Kugou's blue for Kugou Music.
   douyin: 'douyin',
   kugou: 'kugou',
+  kuwo: 'kuwo',
   safari: 'safari',
 }
 

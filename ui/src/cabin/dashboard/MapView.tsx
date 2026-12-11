@@ -8,6 +8,7 @@ import { MapSearch } from '../maps/MapSearch'
 import { nextStop } from '../maps/nextStop'
 import { useMapData } from '../maps/mapData'
 import { RoadMap } from '../maps/RoadMap'
+import { RestTicker } from './RestTicker'
 import { useClockStyle } from '../state/hooks'
 import { useLive } from '../state/store'
 import { useText } from '../state/text'
@@ -73,6 +74,10 @@ export function MapView({ interactive = false, pluginApp }: { interactive?: bool
             )}
             <div className="map-shade" />
             <TripPill />
+            {/* The rest ticker only on the Dashboard's small card (owner 2026-12-11): once the map grows to the
+                whole screen the turn banner's blue strip runs across that band, so map.css hides it there
+                (`map-wide`). The Maps app's card is the whole screen too, so it isn't drawn there at all. */}
+            {!interactive && <RestTicker />}
             {data && pluginApp && <PluginMapOverlays app={pluginApp} position="content" dashboard={!interactive} />}
             {data && pluginApp && !interactive && <PluginMapOverlays app={pluginApp} position="hud" dashboard />}
           </div>

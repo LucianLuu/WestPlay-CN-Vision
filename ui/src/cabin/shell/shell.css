@@ -347,13 +347,13 @@ body,
   /* Almost a pill, like CarPlay's sidebar (owner 2026-10-28: 30 px looked rectangular on it), and every other
      panel's since (--panel-radius). The clock and the buttons kept clear of the round ends. */
   border-radius: var(--sidebar-radius);
-  /* The clock at the top, the truck and Home buttons at the bottom, and the apps in the middle of the whole sidebar,
-     always (owner 2026-11-13: "always, at all times, with no exception", as CarPlay's: reference/carplay-photos, its
-     apps' middle the sidebar's): rows above and below them of the same height. Where the clock or the buttons need
-     more than half the rest the apps move rather than cover them: a short sidebar's gaps are set to keep them in the
-     middle (its profile's `sidebarGaps`). */
+  /* The clock at the top, the truck and Home buttons at the bottom, and the apps in the middle of what's left
+     between them (owner 2026-12-11: centred in the bar, with the same room above them as below). The rows are
+     their own content's heights, so the apps take the free space's middle exactly — the older `1fr auto 1fr`
+     centred them in the whole bar instead, which walked off-centre as the clock's block and the buttons' grew
+     unevenly. A short sidebar's gaps are set to keep them clear of both (its profile's `sidebarGaps`). */
   display: grid;
-  grid-template-rows: 1fr auto 1fr;
+  grid-template-rows: auto 1fr auto;
   justify-items: center;
   /* Between the apps: a screen with little room for them tighter (--screen-app-gap). */
   --sidebar-app-gap: var(--screen-app-gap, 18px);
@@ -404,10 +404,9 @@ body,
   width: var(--recent-size);
   flex-direction: column;
   gap: var(--sidebar-app-gap);
-}
-
-.recent:not(:empty) {
-  margin-block: var(--sidebar-app-gap);
+  /* Centred in the room the clock and the buttons leave (the older margin-block only padded the group inside the
+     row, which — with the rows above and below it — sat it off the middle, owner 2026-12-11). */
+  align-self: center;
 }
 
 /* Like CarPlay, the app on screen isn't boxed: it's simply the top one (navigation puts it there). Pressing an

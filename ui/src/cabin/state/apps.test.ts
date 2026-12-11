@@ -14,9 +14,11 @@ describe('the apps this release has', () => {
         'radio',
       'calendar',
       'vehicle',
+      'timetable',
       'weather',
       'douyin',
       'kugou',
+      'kuwo',
       'settings',
     ])
   })

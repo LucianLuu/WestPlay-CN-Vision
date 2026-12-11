@@ -12,6 +12,8 @@ import { playOrPause as playOrPauseQqMusic, useQqMusicSource } from '../apps/qq/
 import { playOrPause as playOrPauseNetease, useNeteaseSource } from '../apps/netease/netease'
 import { playOrPause as playOrPauseKugou } from '../apps/kugou/pauseWithGame'
 import { useKuGouSource } from '../apps/kugou/kugou'
+import { playOrPause as playOrPauseKuwo } from '../apps/kuwo/pauseWithGame'
+import { useKuwoSource } from '../apps/kuwo/kuwo'
 import { type NowPlayingSource, shownSource } from './nowPlaying'
 
 /** What Now Playing last showed playing, kept while the screens showing it come and go (nowPlaying.ts). */
@@ -96,6 +98,7 @@ export function useNowPlaying() {
   const qqMusic = useQqMusicSource()
   const netease = useNeteaseSource()
   const kugou = useKuGouSource()
+  const kuwo = useKuwoSource()
   const bilibili = useBilibiliSource()
   const radio = useRadioSource()
   const video = useYouTube((store) => store.current)
@@ -116,6 +119,7 @@ export function useNowPlaying() {
     qqMusic: qqMusic?.source.status === 'playing',
     netease: netease?.source.status === 'playing',
     kugou: kugou?.source.status === 'playing',
+    kuwo: kuwo?.source.status === 'playing',
     player: player?.source.status === 'playing',
     radio: radio?.source.status === 'playing',
   }
@@ -129,6 +133,7 @@ export function useNowPlaying() {
     qqMusic: Boolean(qqMusic),
     netease: Boolean(netease),
     kugou: Boolean(kugou),
+    kuwo: Boolean(kuwo),
     player: Boolean(player),
     radio: Boolean(radio),
   }
@@ -137,7 +142,7 @@ export function useNowPlaying() {
   useEffect(() => {
     if (showing !== null && showingPlays) lastPlayed = showing
   }, [showing, showingPlays])
-  return { showing, playing, bilibili, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, player, radio, video }
+  return { showing, playing, bilibili, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, kuwo, player, radio, video }
 }
 
 /** The track Now Playing shows, as one line of a list draws it (the Equalizer's): its title, who it's by, its
@@ -149,7 +154,7 @@ export function useNowPlayingTrack(): {
   playing: boolean
   playPause: (() => void) | null
 } | null {
-  const { showing, playing, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, player, radio, video } =
+  const { showing, playing, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, kuwo, player, radio, video } =
     useNowPlaying()
   const music = (
     player: { source: { title: string; artist: string; controls: { playPause: boolean } }; artwork: string | null },
@@ -190,6 +195,9 @@ export function useNowPlayingTrack(): {
     case 'kugou':
       // KuGou's app is the player itself (its own element in the cabin page): its own pause and play.
       return kugou ? music(kugou, playOrPauseKugou, playing.kugou) : null
+    case 'kuwo':
+      // Kuwo's app is the player itself (its own element in the cabin page): its own pause and play.
+      return kuwo ? music(kuwo, playOrPauseKuwo, playing.kuwo) : null
     case 'player':
       return player ? music(player, playOrPausePlayer, playing.player) : null
     case 'radio':

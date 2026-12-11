@@ -73,6 +73,23 @@ $wordNameAfter = 'bilibili:{title:`哔哩哔哩`,sub:`登录后'
 $kugouStepBefore = 'kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.youtube,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:()=>!1,words:()=>({finishInWindow:``,signingIn:{title:``,text:``}})}'
 $kugouStepAfter = 'kugou:{name:`酷狗音乐`,app:`kugou`,glow:W.youtube,signIn:()=>k(`kugou_sign_in`),signOut:()=>k(`kugou_sign_out`),signingIn:e=>e?.webLogins?.kugou?.signingIn??!1,words:()=>({title:`酷狗音乐`,sub:`登录后在卡车屏幕上播放自己的歌单和收藏。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在车机屏幕上用酷狗音乐 App 扫码登录`,signingIn:{title:`登录`,text:`请在车机屏幕上的酷狗音乐里扫码`}})}'
 
+# 5b. 账号页「酷我音乐」一行（3.0.10 起）：宿主的 `kuwo_sign_in` / `kuwo_sign_out`（`app/src/main.rs`），
+#     登录态与「正在登录」都由宿主的 status 答（`kuwoSignedIn` / `kuwoSigningIn`：数据层的 `/kuwo/health`
+#     与它自己那个登录窗口）。这一行接在酷狗那行后面加，`ri`（行序）与 `De`（登录态）也要带上它。
+$kuwoRow = ',kuwo:{name:`酷我音乐`,app:`kuwo`,glow:W.scan,signIn:()=>k(`kuwo_sign_in`),signOut:()=>k(`kuwo_sign_out`),signingIn:e=>e?.kuwoSigningIn??!1,words:()=>({title:`酷我音乐`,sub:`登录后在卡车屏幕上播放自己的歌单，以及账号能播放的歌曲。`,signIn:`登录`,signOut:`退出登录`,signedIn:`已登录`,notSignedIn:`未登录`,finishInWindow:`请在酷我窗口中完成登录`,signingIn:{title:`登录`,text:`请在酷我自己的窗口里登录`}})}'
+$kuwoStepBefore = $kugouStepAfter
+$kuwoStepAfter = $kugouStepAfter + $kuwoRow
+
+# 5c. 行序与登录态：`ri` 里加 `kuwo`，`De`（status → 登录态）里加 `kuwoSignedIn`，左栏摘要加「酷我音乐」。
+$riBefore = 'ri=[`bilibili`,`netease`,`qqMusic`,`kugou`,`appleMusic`]'
+$riAfter = 'ri=[`bilibili`,`netease`,`qqMusic`,`kugou`,`kuwo`,`appleMusic`]'
+$signedBefore = 'kugou:typeof e?.kugouSignedIn===`boolean`?e.kugouSignedIn:null,appleMusic:'
+$signedAfter = 'kugou:typeof e?.kugouSignedIn===`boolean`?e.kugouSignedIn:null,kuwo:typeof e?.kuwoSignedIn===`boolean`?e.kuwoSignedIn:null,appleMusic:'
+$noneBefore = 'a.kugou===null&&a.appleMusic===null?'
+$noneAfter = 'a.kugou===null&&a.kuwo===null&&a.appleMusic===null?'
+$kuwoSummaryBefore = 'a.kugou&&`酷狗音乐`,a.appleMusic&&'
+$kuwoSummaryAfter = 'a.kugou&&`酷狗音乐`,a.kuwo&&`酷我音乐`,a.appleMusic&&'
+
 # 6. 「关于」页的版本号：3.0 那份从 lazy chunk `app-B1Rt6EbS.js` 的 `getVersion()` 取，
 #    而 vendor 只发了 5 个文件、这个 chunk 不在，取不到就成了空行（`re()` 的 catch 给空串）。
 #    改成问宿主：`app_version`（`app/src/main.rs`）答 Cargo.toml 里的版本，数字永远跟着包走。
@@ -94,6 +111,11 @@ $edits = @(
   @{ what = '账号页 Bilibili → 哔哩哔哩'; before = $nameBefore; after = $nameAfter },
   @{ what = '账号页词条 Bilibili → 哔哩哔哩'; before = $wordNameBefore; after = $wordNameAfter },
   @{ what = '账号页酷狗音乐一行的词条'; before = $kugouStepBefore; after = $kugouStepAfter },
+  @{ what = '账号页加「酷我音乐」一行'; before = $kuwoStepBefore; after = $kuwoStepAfter },
+  @{ what = '账号页行序带上 kuwo'; before = $riBefore; after = $riAfter },
+  @{ what = '账号页登录态带上 kuwoSignedIn'; before = $signedBefore; after = $signedAfter },
+  @{ what = '左栏账号摘要的空判断带上 kuwo'; before = $noneBefore; after = $noneAfter },
+  @{ what = '左栏账号摘要加「酷我音乐」'; before = $kuwoSummaryBefore; after = $kuwoSummaryAfter },
   @{ what = '「关于」页的版本号问宿主'; before = $versionBefore; after = $versionAfter },
   @{ what = '左栏账号摘要 Bilibili → 哔哩哔哩'; before = $summaryBefore; after = $summaryAfter }
 )

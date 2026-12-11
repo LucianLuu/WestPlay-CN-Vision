@@ -9,6 +9,8 @@ import {
   type HostStatus,
   appleMusicSignIn,
   appleMusicSignOut,
+  kuwoSignIn,
+  kuwoSignOut,
   spotifySignIn,
   spotifySignOut,
   youtubeSignIn,
@@ -57,9 +59,20 @@ const SERVICES: Record<
     signingIn: (status) => status?.appleMusicSigningIn ?? false,
     words: (words) => words.appleMusic,
   },
+  // Its account is its own layer's (the same one KuGou's QR comes from): signing in opens the layer's own
+  // page in a window on the desktop, and the app in the cab is signed in with it.
+  kuwo: {
+    name: '酷我音乐',
+    app: 'kuwo',
+    glow: GLOW.kuwo,
+    signIn: kuwoSignIn,
+    signOut: kuwoSignOut,
+    signingIn: (status) => status?.kuwoSigningIn ?? false,
+    words: (words) => words.kuwo,
+  },
 }
 
-const ORDER: Service[] = ['youtube', 'spotify', 'appleMusic']
+const ORDER: Service[] = ['youtube', 'spotify', 'appleMusic', 'kuwo']
 
 /**
  * The services WestPlay plays from, each signed in (in its own window, on the desktop) or not. WestPlay only

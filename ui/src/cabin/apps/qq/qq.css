@@ -72,3 +72,51 @@
   background: #fff;
   object-fit: contain;
 }
+
+/* The tier the song really plays at, drawn the way QQ Music's own phone app draws it: a small translucent
+   pill (`SQ` 无损 / `HQ` 320k) sitting after the name — 2026-12-11 玩家要求照 App 的样子来（截图里
+   `Pieces / Emily Vaughn [SQ][耳机3][原声]`），别再是跟歌名一样大的绿色块字母。 */
+/* 2026-12-11 全屏页的 SQ 还是跟歌名一样大：全屏那一层是 `QqApp` 里 `<section class="qq-app">` 的兄弟
+   （`<NowPlaying />` 在 section 外面），`.qq-app .am-quality` 根本选不到它，`<em>` 于是继承了歌名的
+   44px。这里把全屏那层单独挂着（`qq-now`），两处都算数。 */
+.shell .qq-app .am-quality,
+.shell .qq-now .am-quality {
+  display: inline-block;
+  flex: none;
+  font-style: normal;
+  font-size: calc(15px * var(--text-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  padding: 4px 8px;
+  margin-left: 10px;
+  border-radius: 8px;
+  vertical-align: 0.3em;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* The foot's capsule is a smaller line of type: the pill shrinks with it. */
+.shell .qq-app .am-mini .am-quality {
+  font-size: calc(11px * var(--text-scale, 1));
+  padding: 2px 5px;
+  margin-left: 7px;
+  border-radius: 5px;
+  vertical-align: 0.16em;
+}
+
+/* Full screen: the same pill, only a touch larger than the capsule's — never the title's size. */
+.shell .qq-now .am-now-panel .am-quality {
+  font-size: calc(17px * var(--text-scale, 1));
+  padding: 5px 9px;
+  margin-left: 12px;
+  border-radius: 8px;
+  vertical-align: 0.42em;
+}
+
+.shell.appearance-light .qq-app .am-quality,
+.shell.appearance-light .qq-now .am-quality {
+  color: #1c1c1f;
+  background: rgba(0, 0, 0, 0.1);
+}

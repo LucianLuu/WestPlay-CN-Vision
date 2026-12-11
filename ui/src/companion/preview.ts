@@ -108,6 +108,8 @@ const accounts = {
   youtube: true as boolean | null,
   spotify: false as boolean | null,
   appleMusic: false as boolean | null,
+  // `?kuwo=signedIn`: the layer's signed in, as the accounts page shows it.
+  kuwo: (query.has('kuwo') ? true : false) as boolean | null,
   signingIn: '',
 }
 
@@ -162,6 +164,8 @@ function status(): HostStatus {
     spotifySigningIn: accounts.signingIn === 'spotify',
     appleMusicSignedIn: accounts.appleMusic,
     appleMusicSigningIn: accounts.signingIn === 'appleMusic',
+    kuwoSignedIn: accounts.kuwo,
+    kuwoSigningIn: accounts.signingIn === 'kuwo',
     map,
     mapFolder: null,
     mapBuilt: map.state === 'ready' ? Math.floor(Date.now() / 1000) - 3 * 86_400 : null,

@@ -8,7 +8,6 @@ import {
   PauseGlyph,
   PlayGlyph,
   PreviousGlyph,
-  SpeakerGlyph,
 } from '../apps/music/glyphs'
 import {
   playOrPause as playOrPauseNetease,
@@ -23,6 +22,13 @@ import {
   useKuGouSource,
 } from '../apps/kugou/kugou'
 import { playOrPause as playOrPauseKugou } from '../apps/kugou/pauseWithGame'
+import {
+  setVolume as setKuwoVolume,
+  skipTrack as skipKuwo,
+  useKuwo,
+  useKuwoSource,
+} from '../apps/kuwo/kuwo'
+import { playOrPause as playOrPauseKuwo } from '../apps/kuwo/pauseWithGame'
 import { TrackSlide } from '../apps/music/TrackSlide'
 import { useTrackTransition } from '../apps/music/useTrackTransition'
 import { playOrPause, setVolume as setSpotifyVolume, skip, useSpotify, useSpotifySource } from '../apps/spotify/spotify'
@@ -75,7 +81,7 @@ import { cabClock } from '../../shared/host'
  */
 export function NowPlayingWidget() {
   const shown = useCabin((state) => state.dashboardWidgets.nowPlaying)
-  const { showing, bilibili, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, player, radio } =
+  const { showing, bilibili, webApp, spotify, appleMusic, youtubeMusic, qqMusic, netease, kugou, kuwo, player, radio } =
     useNowPlaying()
   return (
     <div className={`widget-slot${shown ? ' open' : ''}`}>
@@ -90,6 +96,7 @@ export function NowPlayingWidget() {
       {shown && showing === 'qqMusic' && qqMusic && <QqMusicWidget qqMusic={qqMusic} />}
       {shown && showing === 'netease' && netease && <NeteaseWidget netease={netease} />}
       {shown && showing === 'kugou' && kugou && <KugouWidget kugou={kugou} />}
+      {shown && showing === 'kuwo' && kuwo && <KuwoWidget kuwo={kuwo} />}
       {shown && showing === 'player' && player && <PlayerWidget player={player} />}
       {shown && showing === 'radio' && radio && <RadioWidget radio={radio} />}
       {shown && showing === null && <MusicWidget source={null} artwork={null} onControl={() => {}} />}
@@ -168,6 +175,27 @@ function KugouWidget({ kugou }: { kugou: NonNullable<ReturnType<typeof useKuGouS
   )
 }
 
+/** Kuwo Music's (its own player in the cabin page): what plays, its cover and volume, its three buttons, and the
+ * words — the same card KuGou's gets. */
+function KuwoWidget({ kuwo }: { kuwo: NonNullable<ReturnType<typeof useKuwoSource>> }) {
+  return (
+    <MusicWidget
+      source={kuwo.source}
+      artwork={kuwo.artwork}
+      onOpen={() => {
+        useKuwo.setState({ nowOpen: true, wordsOpen: false })
+        go({ type: 'openApp', app: 'kuwo' })
+      }}
+      volume={useKuwo((state) => state.volume)}
+      onVolume={(level) => setKuwoVolume(level)}
+      onControl={(action) => {
+        if (action === 'playPause') playOrPauseKuwo()
+        else if (action === 'next') skipKuwo(1)
+        else if (action === 'previous') skipKuwo(-1)
+      }}
+    />
+  )
+}
 /** Apple Music's music (the Music app's): what plays, its controls, opening Music on Now Playing. */
 function AppleMusicWidget({ appleMusic }: { appleMusic: NonNullable<ReturnType<typeof useAppleMusicSource>> }) {
   return (
@@ -344,8 +372,6 @@ function MusicWidget({
   artwork,
   onOpen,
   onLyrics,
-  volume = null,
-  onVolume,
   onControl,
 }: {
   source: MediaSource | null
@@ -353,9 +379,9 @@ function MusicWidget({
   onOpen?(): void
   /** The words it plays, whole, to open (a source that has them: the web app's page). */
   onLyrics?(): void
-  /** What it plays at, 0 to 1 (`null`: the player keeps its own, nothing to drag). */
+  /** The player's volume, 0 to 1: not drawn any more (owner 2026-12-11: 音量条撤掉，封面、歌名和控件在卡里居中). */
   volume?: number | null
-  /** That volume, dragged (`done`: the drag let go: the player's own word can be sent then). */
+  /** That volume, dragged: the callers still hand it over, the card ignores it. */
   onVolume?(level: number, done: boolean): void
   onControl(action: MediaAction): void
 }) {
@@ -421,26 +447,6 @@ function MusicWidget({
           <NextGlyph size={34} />
         </button>
       </div>
-      {/* What it plays at, under the controls: the player's own volume, not WestPlay's (owner 2026-10-30). */}
-      {onVolume && volume !== null && (
-        <div className="np-volume">
-          {/* A speaker before it: a bar with no words beside it reads as the song's progress. */}
-          <span className="np-speaker" aria-hidden>
-            <SpeakerGlyph size={20} volume={volume} />
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            aria-label={text.appleMusic.volume}
-            onChange={(event) => onVolume(Number(event.target.value), false)}
-            onPointerUp={() => onVolume(volume, true)}
-            onKeyUp={() => onVolume(volume, true)}
-          />
-        </div>
-      )}
     </article>
   )
 }

@@ -91,6 +91,39 @@ for (const entry of spec.files) {
   console.log(`[panel] ${entry.file}：${patches.length} 处补丁，sha256 ${after.slice(0, 12)}`);
 }
 
+// 3. 自适应缩放（owner 2026-12-11）。面板是按 900x600 排的，但 Windows 上这扇窗真正量到的 CSS 视口
+//    会小一圈（玩家 3440x1440 上只剩约 675x450：WebView 的 DPR 与窗口的 1.50 不一致，日志里
+//    inner_size 仍是 900x600，页面里却只有 675）。于是浮空预览会压住卡片、左栏底部按钮被窗口下沿切掉。
+//    这里把页面钉成 900x600 的画布，再按视口等比缩放整张画布：任何视口都完整出现，什么都不裁、
+//    也不丢（玩家要保留的平板预览还在）。
+const cssPath = join(dist, 'assets/companion-BtxdEn94.css');
+const cssExtra =
+  '\n/* WestPlay: 900x600 画布 + 按视口等比缩放（owner 2026-12-11） */\n' +
+  'html,body{width:900px;height:600px;overflow:hidden}\n' +
+  'body{transform:scale(var(--wp-fit,1));transform-origin:0 0}\n' +
+  '#root,.cp{height:600px}\n' +
+  '.cp-blank{height:600px}\n';
+if (!checkOnly) {
+  const cssNow = readFileSync(cssPath, 'utf8');
+  if (!cssNow.includes('900x600 画布')) {
+    writeFileSync(cssPath, cssNow + cssExtra, 'utf8');
+    console.log('[panel] 面板样式补上 900x600 画布与等比缩放');
+  }
+}
+
+// --wp-fit：视口与 900x600 的比值（两边取小，构图不变形）。页面自己量，宿主量不到 WebView 的视口。
+const fitScript =
+  '<script>/* WestPlay: 主窗口按视口等比缩放（owner 2026-12-11） */\n' +
+  "(function(){var W=900,H=600;function fit(){var z=Math.min(window.innerWidth/W,window.innerHeight/H);" +
+  "if(!(z>0.2))z=1;document.documentElement.style.setProperty('--wp-fit',String(z));}" +
+  'fit();window.addEventListener("resize",fit);})();</script>\n';
+if (!checkOnly && !indexText.includes('--wp-fit')) {
+  if (!indexText.includes('</head>')) fail('index.html 里没有 </head>');
+  indexText = indexText.replace('</head>', `  ${fitScript}</head>`);
+  writeFileSync(indexPath, indexText, 'utf8');
+  console.log('[panel] index.html 补上视口等比缩放脚本');
+}
+
 // 2. 面板该有的都还在，缺一个就中止（不再让「网页远程」这类开关悄悄丢掉）。
 const panelJs = readFileSync(join(dist, 'assets/companion-BB_QWF30.js'), 'utf8');
 for (const needle of ['选项', '优先显示在平板', '网页远程', 'mobileWebUi', 'tabletFirst']) {

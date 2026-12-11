@@ -112,6 +112,12 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* Past the limit: the speed itself in the dashboards' red, a lamp's own glow about it (owner 2026-12-11). */
+.dial .value strong.over {
+  color: #ff4646;
+  text-shadow: 0 0 22px rgba(255, 70, 70, 0.45);
+}
+
 .dial .value span {
   font-size: 17px;
   color: rgba(214, 231, 255, 0.62);

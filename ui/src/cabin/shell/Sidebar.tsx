@@ -52,8 +52,10 @@ export function Sidebar() {
       const available = parseFloat(getComputedStyle(bar).height) - top - bottom
       const gap = parseFloat(recentStyle.rowGap)
       const icon = parseFloat(recentStyle.width)
-      // Each app needs an icon and a gap, plus one more gap at the other end of the group.
-      if (icon > 0) setRoom(Math.max(0, Math.floor((available - gap) / (icon + gap))))
+      // The group is centred in the room (shell.css), so no gap is needed at its ends: `n` icons take
+      // n * icon + (n - 1) * gap, which is what this counts (a fourth icon shows where three plus an end gap used to
+      // be all that fitted — owner 2026-12-11).
+      if (icon > 0) setRoom(Math.min(4, Math.max(0, Math.floor((available + gap) / (icon + gap)))))
     }
     measure()
     const observer = new ResizeObserver(measure)
