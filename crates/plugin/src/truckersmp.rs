@@ -33,6 +33,8 @@ const EVT_PRE_RENDER: u64 = 0x62b8_aff3_0797_6b31;
 /// `TruckersMP_Result_Ok`, and `TruckersMP_LogLevel_Info`.
 const RESULT_OK: i32 = 0;
 const LOG_INFO: i32 = 0;
+/// More players than any server has: a list longer than this is one the client hadn't filled in.
+const MOST_PLAYERS: u32 = 8192;
 
 type Context = *mut c_void;
 type EventFn = unsafe extern "C" fn(user: *mut c_void, event: u64, payload: *mut c_void, size: u32);
@@ -144,7 +146,10 @@ struct Session {
     handle: &'static PlayerHandle,
     vehicle: &'static Vehicle,
     network: Option<&'static Network>,
+    free: Option<unsafe extern "C" fn(Context, *mut c_void)>,
     streamed: HashSet<u64>,
+    /// Whether the players streamed in already were read (the first frame, not the start: see [`seed`]).
+    seeded: bool,
 }
 
 // SAFETY: the context and tables are the client's, used only on the game's thread (every SDK callback runs
@@ -224,26 +229,60 @@ unsafe fn init(host: *const Host, desc: *mut PluginDesc) -> bool {
                 return false;
             }
         }
-        // The players streamed in already, once: the events follow the rest.
-        let mut streamed = HashSet::new();
-        let mut list = List { items: std::ptr::null(), count: 0, stride: 0 };
-        if (players.get_all_players)(host.ctx, &mut list) && !list.items.is_null() {
-            for index in 0..list.count as usize {
-                streamed.insert(std::ptr::read_unaligned(
-                    (list.items as *const u8).add(index * list.stride as usize) as *const u64
-                ));
-            }
-            if let Some(free) = host.free {
-                free(host.ctx, list.items as *mut c_void);
-            }
-        }
-        streamed.remove(&0);
-        let text = format!("WestPlay {}: the players around you go to its map", env!("CARGO_PKG_VERSION"));
-        (core.log_message)(host.ctx, LOG_INFO, SdkString { ptr: text.as_ptr().cast(), size: text.len() as u32 });
-        log!("TruckersMP: SDK session open, {} players streamed in", streamed.len());
-        *session() = Some(Session { ctx: host.ctx, core, players, handle, vehicle, network, streamed });
+        // The players streamed in already are read on the first frame, not here: the client loads a
+        // plugin before its own SDK answers, and `GetAllPlayers` then hands a list nobody filled in —
+        // its count ran to millions and walking it ended the game (`Fatal Error`, the client's crash
+        // reporter naming `westplay.dll`; owner 2026-12-24, a player under TruckersMP, single player
+        // never).
+        log!("TruckersMP: SDK session open, its tables taken");
+        *session() = Some(Session {
+            ctx: host.ctx,
+            core,
+            players,
+            handle,
+            vehicle,
+            network,
+            free: host.free,
+            streamed: HashSet::new(),
+            seeded: false,
+        });
         true
     }
+}
+
+/// The players streamed in already, read once on the first frame (see [`init`]): their handles are what
+/// the stream-in and stream-out events then follow.
+///
+/// # Safety
+/// On the game's thread, inside one of the client's callbacks, with its tables and context alive.
+unsafe fn seed(open: &mut Session) {
+    let ctx = open.ctx;
+    let mut list = List { items: std::ptr::null(), count: 0, stride: 0 };
+    // SAFETY: the client's own table, called as the SDK's header declares, inside its callback.
+    unsafe {
+        if (open.players.get_all_players)(ctx, &mut list) && !list.items.is_null() {
+            // A handle is a `uint64_t`; a stride or count other than that is a list this plugin can't
+            // walk, and walking it anyway is what ends the game.
+            if list.stride as usize == size_of::<u64>() && list.count <= MOST_PLAYERS {
+                for index in 0..list.count as usize {
+                    let handle = std::ptr::read_unaligned(
+                        (list.items as *const u8).add(index * size_of::<u64>()) as *const u64
+                    );
+                    if handle != 0 {
+                        open.streamed.insert(handle);
+                    }
+                }
+            } else {
+                log!("TruckersMP: a player list of {} × {} bytes: not read", list.count, list.stride);
+            }
+            if let Some(free) = open.free {
+                free(ctx, list.items as *mut c_void);
+            }
+        }
+        let text = format!("WestPlay {}: the players around you go to its map", env!("CARGO_PKG_VERSION"));
+        (open.core.log_message)(ctx, LOG_INFO, SdkString { ptr: text.as_ptr().cast(), size: text.len() as u32 });
+    }
+    log!("TruckersMP: {} players streamed in already", open.streamed.len());
 }
 
 /// The client unloading the plugin as one of TruckersMP's.
@@ -294,7 +333,13 @@ unsafe extern "C" fn on_event(_user: *mut c_void, event: u64, payload: *mut c_vo
                 }
             }
             // SAFETY: on the game's thread, inside the client's callback: where the SDK may be called.
-            EVT_PRE_RENDER => unsafe { publish(open) },
+            EVT_PRE_RENDER => unsafe {
+                if !open.seeded {
+                    open.seeded = true;
+                    seed(open);
+                }
+                publish(open)
+            },
             _ => {}
         }
     });

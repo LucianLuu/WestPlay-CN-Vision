@@ -70,4 +70,13 @@ describe('guidanceOf', () => {
     expect(guidanceOf(distances, [turn(2)], 4, 1500)).toEqual({ step: { kind: 'arrive' }, distance: 1500, then: null })
     expect(guidanceOf(distances, [], 0, 0)).toBeNull()
   })
+
+  it('keeps the distance inside the leg the truck is on, across a ferry', () => {
+    // 上渡轮前游戏报的 distance left 跟着航程跳了一截，与节点上的值不是一个基准：减法会得到 ~90 km，
+    // 而车到下一个转弯点只在这一段（1000 m）里。
+    const jumped = guidanceOf(distances, [turn(2), turn(4, 'left')], 1, 91_600)
+    expect(jumped?.distance).toBe(2000)
+    // 正常行驶时夹不到：4600 - 3000。
+    expect(guidanceOf(distances, [turn(2)], 1, 4600)?.distance).toBe(1600)
+  })
 })

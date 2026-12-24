@@ -190,6 +190,10 @@ interface CabinState {
    * plays as it is (stereo), through the tone and the cab's walls alone: kept with WestPlay's settings, the
    * host sends them. */
   spatial: boolean
+  /** 关掉车外视角的音量削减（Settings › Sound，只在空间音效打开时可点，owner 2026-12-24）：打开后，
+   * 空间音效开着时把镜头挪到车外，声音也不再变闷、变轻。和 `spatial` 一起由宿主保存（设置消息里的
+   * `outsideCut`）。 */
+  outsideCut: boolean
   /** The screen's brightness (Settings › Appearance): the slider's place, 0 to 1, full at 1. The host scales the
    * light of everything on the screen by it (owner 2026-11-11: "real brightness. Not just a black overlay"). */
   brightness: number
@@ -224,6 +228,8 @@ interface CabinState {
   /** The curve flat again. */
   resetEqualizer(): void
   setSpatial(on: boolean): void
+  /** 车外视角的音量削减开关（Settings › Sound）：关掉后，镜头在车外时声音照旧。 */
+  setOutsideCut(on: boolean): void
   setBrightness(level: number): void
   setOemMode(mode: OemMode): void
   /** The player's choice, in Settings: applied, and kept with WestPlay's settings. */
@@ -309,6 +315,7 @@ export const useCabin = create<CabinState>()(
       equalizer: FLAT,
       equalizerCustom: false,
       spatial: true,
+      outsideCut: false,
       brightness: 1,
       power: INITIAL_POWER,
       navigate: (action) => set((state) => ({ navigation: navigate(state.navigation, action) })),
@@ -331,6 +338,10 @@ export const useCabin = create<CabinState>()(
       setSpatial: (on) => {
         set({ spatial: on })
         if (isInHost()) postToHost({ type: 'spatial', on })
+      },
+      setOutsideCut: (on) => {
+        set({ outsideCut: on })
+        if (isInHost()) postToHost({ type: 'outsideCut', on })
       },
       setWallpaperFor: (appearance, id) => set(appearance === 'dark' ? { wallpaperDark: id } : { wallpaperLight: id }),
       setWallpaper: (id) => {
@@ -852,6 +863,8 @@ function receiveHostMessage(now: () => number): (message: HostMessage) => void {
           equalizerCustom: message.equalizerCustom === true,
           // No word of the speakers: on, as every version before the switch had them.
           spatial: message.spatial !== false,
+          // 车外视角的音量削减照旧（没有这个字段的版本都削）：只有明确说关掉了才不削。
+          outsideCut: message.outsideCut === true,
           mapBuildings: message.buildings !== false,
           mapRoads: message.roads !== false,
         })

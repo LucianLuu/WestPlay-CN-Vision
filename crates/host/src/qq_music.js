@@ -35,15 +35,17 @@
 
   const track = (song) => {
     const album = song?.album ?? {}
-    const albumMid = album.mid || null
+    // The site's search answers in two shapes: `new_json` names things `mid`, `name`, `album.mid`, its
+    // older shape `songmid`, `songname`, `albummid` (asked for with `new_json` now, kept readable here).
+    const albumMid = album.mid || song?.albummid || null
     // QQ sometimes sends a negative placeholder (e.g. -31073) for the album index; treat that as "no number".
     const rawIndex = Number(song?.index_album)
     const number = Number.isFinite(rawIndex) && rawIndex >= 0 ? song?.index_album : null
     return {
-      id: song?.mid ?? '',
-      name: escapeHtml(song?.name || song?.title),
+      id: song?.mid ?? song?.songmid ?? '',
+      name: escapeHtml(song?.name || song?.title || song?.songname),
       artist: singers(song),
-      album: escapeHtml(album.name),
+      album: escapeHtml(album.name || song?.albumname),
       albumId: albumMid,
       artistId: song?.singer?.[0]?.mid || null,
       image: coverOf(albumMid),
@@ -417,7 +419,11 @@
     // simple ones, so the preflight is denied and the request never leaves — `Failed to fetch`,
     // checked 2026-11-27). On the site's own origin the cookie says who asked.
     const answer = await fetch(address, {
-      credentials: 'include',
+      // A cookie of a login the site no longer honours makes its search answer with an empty list
+      // rather than a refusal (owner 2026-12-24, a player's search: songs and singers both gone,
+      // and the session ended on its own). `asked.anon` asks the same question as nobody, which
+      // the site still answers with everyone's results.
+      credentials: asked.anon ? 'omit' : 'include',
       headers: { accept: 'application/json' },
     })
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`)
@@ -715,6 +721,13 @@
         '/soso/fcgi-bin/client_search_cp',
         new URLSearchParams({
           format: 'json',
+          // `new_json`: the endpoint's own field names (`mid`, `name`, `album.mid`, `singer[].mid`),
+          // where its old shape names them `songmid`, `songname`, `albummid` — a search's rows then
+          // read as the singer over an empty title, and could not be played (owner 2026-12-24, a
+          // player's search: every row "周杰伦").
+          new_json: '1',
+          t: '0',
+          cr: '1',
           n: params.get('num') ?? '15',
           p: '1',
           w: params.get('keyword') ?? '',
@@ -1231,7 +1244,18 @@
         stations: [],
       }
     }
-    const found = await get(`/search/general_search?keyword=${encodeURIComponent(query)}&num=15`)
+    let found = await get(`/search/general_search?keyword=${encodeURIComponent(query)}&num=15`)
+    const empty = (answer) =>
+      (answer.song?.list ?? answer.song?.items ?? []).length +
+        (answer.singer?.list ?? answer.singer?.items ?? []).length +
+        (answer.album?.list ?? answer.album?.items ?? []).length +
+        (answer.songlist?.list ?? answer.songlist?.items ?? []).length ===
+      0
+    // A search that finds nothing at all while a login is kept is the site answering a session it no
+    // longer honours, not "no such song": ask again as nobody before saying there's no result.
+    if (empty(found) && (savedCookie || savedCred)) {
+      found = await get(`/search/general_search?keyword=${encodeURIComponent(query)}&num=15`, { anon: true })
+    }
     return {
       top: [],
       // The search endpoint names its own groups' entries `list` (`song.list`, `singer.list`…),

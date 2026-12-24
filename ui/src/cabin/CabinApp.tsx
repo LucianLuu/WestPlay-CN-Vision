@@ -21,7 +21,6 @@ import { pauseWebAppWithPower } from './apps/web/pauseWithPower'
 import './performance.css'
 import { followWallpaperRotation } from './state/wallpaperRotation'
 import { quietWhileReversing } from './reverse/quiet'
-import { ReverseCamera } from './reverse/ReverseCamera'
 import { AppScreen } from './apps/AppScreen'
 import { BootScreen } from './boot/BootScreen'
 import { ClusterFeed } from './cluster/ClusterFeed'
@@ -137,9 +136,8 @@ export function CabinApp() {
         </>
       }
     >
-      {/* The reversing camera takes the whole screen while the truck is in reverse (*/}
-      {/* reverse/ReverseCamera.tsx): the game's own picture there instead of the cabin. */}
-      {powered && <ReverseCamera />}
+      {/* 自绘的倒车画面已经去掉了（owner 2026-12-24）：没适配游戏原版倒车影像的车，倒车时保持
+          WestPlay 自己的画面，不再盖一层我们画的示意（`reverse/ReverseCamera.tsx` 不再挂上）。 */}
       {/* The screen mounts when the power is on, and fades in after the boot. */}
       {powered && (pluginActive ? <PluginScreen /> : <Screens route={route} />)}
       {/* What the truck's instrument cluster draws, written for its page (Settings › Instrument Cluster). */}

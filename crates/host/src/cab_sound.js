@@ -207,6 +207,10 @@ window.westplayCabSound = (media, say) => {
     audio.nodes = []
     audio.meters = null
     audio.wired = using
+    // 这里不要再按"镜头在不在车里"去换一条直连的路（owner 2026-12-24：试过，切「关闭车外音量削减」
+    // 会整整卡一秒——`outside` 一变就整张图重接，每个喇叭的 HRTF 定位都要重建，几个页面一起就是一次
+    // 停顿）。镜头在车里时下面的墙本来就是全开的（20000 Hz、增益 1），听感已经是原样；它只改参数，
+    // 不重接（`outside` 那一路走 `muffle`）。
     const keep = (node) => (audio.nodes.push(node), node)
     // First of all, the tone.
     const bands = TONE.map(([, options]) => keep(new BiquadFilterNode(context, options)))

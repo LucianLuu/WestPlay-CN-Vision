@@ -515,6 +515,7 @@ export const strings: Strings = {
     wallpaperRotationNote: 'A different wallpaper at each power-up.',
     wallpapersByAppearanceNote: 'A wallpaper of its own for the light screen and the dark one.',
     spatial: 'Spatial Audio',
+    outsideCut: 'Keep the Sound as It Is Outside the Cab',
     spatialFooter: "The truck's own speakers, placed in its cab. Off, the sound plays as it is.",
     photoChoose: 'Choose a picture',
     photoWidgetNote: 'Once on, choose a picture from the wallpaper gallery to show on the Dashboard.',

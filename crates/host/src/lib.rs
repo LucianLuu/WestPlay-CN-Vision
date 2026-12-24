@@ -534,6 +534,9 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
     // And whether the sound comes from the truck's own speakers, each heard from where it sits in the cab (the
     // cab's Settings › Sound): off, the players are told no speakers at all (FIXES §72).
     let mut spatial = config.settings.get().sound.spatial;
+    // 车外视角的音量削减关掉了没有（Settings › Sound）：这个循环每毫秒跑一趟，所以和 `spatial` 一样
+    // 存在这里，页面改设置时更新，不在循环里读设置（owner 2026-12-24）。
+    let mut outside_cut = config.settings.get().sound.outside_cut;
     // The music's spectrum wanted by the cab (its Equalizer open): asked of the players with the cab.
     let mut spectrum = false;
     // The cab as last told to the cab's own page (NetEase Cloud Music's app places its sound the same way the
@@ -1855,6 +1858,15 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                         (config.on_settings)(&settings);
                     }
                 }
+                Some(PageMessage::OutsideCut { on }) => {
+                    outside_cut = on;
+                    let mut settings = config.settings.get();
+                    if settings.sound.outside_cut != on {
+                        settings.sound.outside_cut = on;
+                        config.settings.set(settings.clone());
+                        (config.on_settings)(&settings);
+                    }
+                }
                 Some(PageMessage::Wallpaper { id }) => {
                     let mut settings = config.settings.get();
                     if settings.look.wallpaper.as_deref() != Some(id.as_str()) && id.len() <= 300 {
@@ -2970,6 +2982,11 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 let _ = webview.post_json(&serde_json::json!({ "type": "menuGone", "gone": gone }).to_string());
             }
             let distance = camera::Camera::distance(telemetry, outside).unwrap_or(0.0) as f32;
+            // What the players are told of the camera: outside the cab only while the speakers are playing it
+            // (off, a page plays its sound as it is, which needs no walls), and not at all once the cab's
+            // Settings › Sound has the outside cut turned off (owner 2026-12-24: a player outside the cab hears
+            // the music as if still seated) — the frame's own `outside` stays as it is (the menu, the distance).
+            let heard = spatial && outside && !outside_cut;
             let turn = game_settings.camera().steering_turn(telemetry.steering);
             let head = speakers::Head::of(telemetry).turned(turn);
             // The truck's speakers: its parts' for a truck whose speakers come with them (none until they're
@@ -2992,46 +3009,46 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 None
             };
             if let Some(player) = &youtube {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &apple_music {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &youtube_music {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &spotify {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &qq_music {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             // Bilibili's own client (bilibili.rs), the same way: its page plays the video's sound,
             // and this is what places it at the truck's speakers rather than in front of the face.
             // Its `Command::Speakers` / `Head` / `Outside` / `Tone` were wired and tested but never
             // sent — this list is where every player is told, and it was missing here.
             if let Some(player) = &bilibili {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             // The web app's site (NetEase Cloud Music, Bilibili): its sound through the
             // truck's own speakers too, where the page's stream is one the browser lets out that way (webapp.rs).
             if let Some(player) = &webapp {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &music_player {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(player) = &radio {
-                let _ = player.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                let _ = player.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             if let Some(browser) = &mut safari {
-                browser.cab(truck_speakers, head, outside, distance, equalizer, spectrum);
+                browser.cab(truck_speakers, head, heard, distance, equalizer, spectrum);
             }
             // The cab's own page too: NetEase Cloud Music's app plays through the page's own element, so its
             // sound is placed here, told the same speakers, head, camera and tone as the music pages are —
             // only as one of them changes, since this loop runs every game frame and the page needn't hear
             // that often.
-            let cab_now = (truck_speakers.map(<[speakers::Speaker]>::to_vec), head, outside, distance, equalizer);
+            let cab_now = (truck_speakers.map(<[speakers::Speaker]>::to_vec), head, heard, distance, equalizer);
             if cab_told.as_ref() != Some(&cab_now) {
                 cab_told = Some(cab_now);
                 // `webview` is the cabin page itself: its own player (NetEase Cloud Music's app draws itself
@@ -3040,7 +3057,7 @@ pub fn run(mut config: Config, stop: Arc<AtomicBool>) -> Result<(), Error> {
                 let _ = webview.post_json(&speakers::cab_message(
                     truck_speakers,
                     head,
-                    outside,
+                    heard,
                     distance,
                     equalizer,
                 ));
@@ -3978,6 +3995,7 @@ fn settings_message(settings: &settings::Settings) -> String {
         "equalizer": settings.sound.equalizer.clamped(),
         "equalizerCustom": settings.sound.custom,
         "spatial": settings.sound.spatial,
+        "outsideCut": settings.sound.outside_cut,
         "buildings": settings.map.buildings,
         "roads": settings.map.roads,
         "language": settings.language.as_ref().map(|code| code.as_str()),
@@ -4081,6 +4099,9 @@ enum PageMessage {
     /// The truck's speakers, on or off, set in the cab's Settings (Sound): off, no speakers are passed to the
     /// players, so a page plays its sound as it is (stereo), through the tone and the cab's walls alone.
     Spatial { on: bool },
+    /// 关掉车外视角的音量削减，在空间音效打开时有效（车机的 Settings › Sound，owner 2026-12-24）：
+    /// 打开后，页面不再收到"镜头在车外"，也就不会把声音压低、变闷。
+    OutsideCut { on: bool },
     /// The music's spectrum wanted (the cab's Equalizer open) or not: the players measure it, and it's passed
     /// on to the page as they say it.
     Spectrum { on: bool },
@@ -4513,6 +4534,12 @@ mod tests {
         // No flag said: no message (the speakers stay as they are).
         assert_eq!(parse_page_message(r#"{"type":"spatial"}"#), None);
         assert_eq!(parse_page_message(r#"{"type":"spatial","on":"off"}"#), None);
+        // 车外音量削减（owner 2026-12-24）：同样的写法。
+        assert_eq!(
+            parse_page_message(r#"{"type":"outsideCut","on":true}"#),
+            Some(PageMessage::OutsideCut { on: true })
+        );
+        assert_eq!(parse_page_message(r#"{"type":"outsideCut"}"#), None);
         assert_eq!(parse_page_message(r#"{"type":"spectrum","on":true}"#), Some(PageMessage::Spectrum { on: true }));
         assert_eq!(
             parse_page_message(r#"{"type":"cursorLight","light":true}"#),

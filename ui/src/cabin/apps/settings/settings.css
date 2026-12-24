@@ -197,6 +197,13 @@
   background: var(--apple-card-raised);
 }
 
+/* 不可点的一行（如空间音效关着时的「关闭车外音量削减」）：淡下去，也不响应按下。 */
+.shell button.settings-row.dimmed,
+.shell button.settings-row:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .settings-tile {
   flex: none;
   width: 40px;

@@ -512,6 +512,7 @@ export const strings: Strings = {
     wallpaperDark: '深色模式壁纸',
     wallpapersByAppearanceNote: '启用后，可以给浅色模式和深色模式分别指定一张壁纸。',
     spatial: '空间音效',
+    outsideCut: '关闭车外音量削减',
     spatialFooter: '把声音放在驾驶室里每个喇叭的位置上，听起来是从座椅四周传来的。关掉后音乐按原样以立体声播放。',
     photoChoose: '选择图片',
     photoWidgetNote: '开启后，在壁纸图库里选一张图片显示在首页。',

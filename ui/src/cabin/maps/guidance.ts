@@ -97,7 +97,16 @@ export function guidanceOf(
 ): Guidance | null {
   if (distanceLeft <= 0 || distances.length === 0) return null
   const ahead = maneuvers.filter((maneuver) => maneuver.node >= next - 1)
-  const to = (maneuver: Maneuver) => Math.max(0, distanceLeft - (distances[maneuver.node] ?? 0))
+  const to = (maneuver: Maneuver) => {
+    const own = distances[maneuver.node] ?? 0
+    const shown = distanceLeft - own
+    // 车到转弯点不会比「车所在那一段的起点（`next - 1`）到它」更远：这一段的天花板是那个节点自己的
+    // 距离减去转弯点的。渡轮前后游戏的 distance left 会跟着航程跳一下，和节点上的值不是一个基准，
+    // 减法会给出几十或几百公里的假距离（owner 2026-12-24 玩家的「坐渡轮前右上角距离不准」），
+    // 所以超过这一段的上界时夹回来；正常行驶时它本来就在这段里，夹不到。
+    const ceiling = next > 0 ? Math.max(0, (distances[next - 1] ?? 0) - own) : Number.POSITIVE_INFINITY
+    return Math.min(Math.max(0, shown), ceiling)
+  }
   const [first, second] = ahead
   if (!first) return { step: ARRIVE, distance: distanceLeft, then: null }
   const distance = to(first)

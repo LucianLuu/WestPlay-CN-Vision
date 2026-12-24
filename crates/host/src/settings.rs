@@ -125,6 +125,10 @@ pub struct SoundSettings {
     /// plays as it is (stereo), through the tone and the cab's walls alone.
     #[serde(deserialize_with = "lenient_on")]
     pub spatial: bool,
+    /// 关掉车外视角的音量削减（车机的 Settings › Sound，只在空间音效打开时可点，owner 2026-12-24）：
+    /// 打开后，空间音效开着时把镜头挪到车外，声音也不再变闷、变轻——就像还坐在车里听。
+    #[serde(deserialize_with = "lenient")]
+    pub outside_cut: bool,
 }
 
 
@@ -148,6 +152,7 @@ impl Default for SoundSettings {
             custom: false,
             coach: CoachSpeakers::Driver,
             spatial: true,
+            outside_cut: false,
         }
     }
 }

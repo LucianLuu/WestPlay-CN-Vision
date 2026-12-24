@@ -695,11 +695,21 @@ function SoundPage() {
   const custom = useCabin((state) => state.equalizerCustom)
   const spatial = useCabin((state) => state.spatial)
   const setSpatial = useCabin((state) => state.setSpatial)
+  const outsideCut = useCabin((state) => state.outsideCut)
+  const setOutsideCut = useCabin((state) => state.setOutsideCut)
   return (
     <Page title={text.settings.sound}>
       {/* The truck's own speakers, placed in its cab: off, the sound plays as it is (Settings › Sound). */}
       <Group footer={text.settings.spatialFooter}>
         <SwitchRow label={text.settings.spatial} on={spatial} onToggle={setSpatial} />
+        {/* 车外视角的音量削减（owner 2026-12-24）：只在空间音效打开时可点——关掉空间音效时
+            声音本来就按原样播放，这条没有意义。 */}
+        <SwitchRow
+          label={text.settings.outsideCut}
+          on={outsideCut}
+          onToggle={setOutsideCut}
+          disabled={!spatial}
+        />
       </Group>
       <Group>
         <NavRow
@@ -1011,13 +1021,22 @@ function NavRow({ value, onOpen, ...start }: RowLabel & { value?: string; onOpen
 }
 
 /** A row with a switch; the whole row flips it (a big target on a truck's screen). */
-function SwitchRow({ on, onToggle, ...start }: RowLabel & { on: boolean; onToggle: (on: boolean) => void }) {
+function SwitchRow({
+  on,
+  onToggle,
+  disabled,
+  ...start
+}: RowLabel & { on: boolean; onToggle: (on: boolean) => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
-      className={start.tile ? 'settings-row with-tile' : 'settings-row'}
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      className={[start.tile ? 'settings-row with-tile' : 'settings-row', disabled ? 'dimmed' : '']
+        .filter(Boolean)
+        .join(' ')}
       onClick={() => onToggle(!on)}
     >
       <RowStart {...start} />

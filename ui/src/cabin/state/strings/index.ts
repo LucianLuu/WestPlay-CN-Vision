@@ -508,6 +508,7 @@ export interface Strings {
     wallpaperLight: string
     wallpaperDark: string
     spatial: string
+  outsideCut: string
     spatialFooter: string
     photoChoose: string
     photoWidgetNote: string

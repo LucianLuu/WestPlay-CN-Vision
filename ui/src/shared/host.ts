@@ -227,6 +227,9 @@ export type HostMessage =
       cluster?: boolean
       /** The truck's own speakers, placed in its cab (Settings › Sound), or not: its sound plays as it is. */
       spatial?: boolean
+      /** 关掉车外视角的音量削减（`westplay_host::settings::SoundSettings::outside_cut`）：老宿主不发，
+       * 就是还削。 */
+      outsideCut?: boolean
     }
   /** The player's own wallpapers and icon sets (shared/customize.ts), their files at `CABIN_FILES`. */
   | { type: 'customize'; wallpapers: CustomWallpaper[]; iconSets: IconSet[] }
@@ -564,6 +567,8 @@ eteaseAnswer with the same id. */
   | { type: 'trafficLights'; on: boolean }
   | { type: 'performanceMode'; on: boolean }
   | { type: 'spatial'; on: boolean }
+  /** 关掉车外视角的音量削减（Settings › Sound，只在空间音效打开时可点，owner 2026-12-24）。 */
+  | { type: 'outsideCut'; on: boolean }
 
   /** A Safari tab's page (`westplay_host::safari::TabState`): its address and title, whether it loads, whether it
    * can go back or forward, its icon's address, its colour at the top (a CSS colour), whether it's full screen,

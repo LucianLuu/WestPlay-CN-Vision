@@ -616,6 +616,15 @@ impl AppleMusic {
         }
         if told.speakers.as_ref().map(Option::as_deref) != Some(speakers) {
             let speakers = speakers.map(<[_]>::to_vec);
+            // 一行日志：开关空间音效时，能看出宿主到底有没有把喇叭告诉这一页（owner 2026-12-24 排查
+            // "Apple Music 不响应空间音效开关"）。
+            crate::log!(
+                "[apple music] its sound: {}",
+                match speakers.as_deref() {
+                    Some(found) => format!("{} speakers", found.len()),
+                    None => "none (空间音效 off)".to_string(),
+                }
+            );
             told.speakers = Some(speakers.clone());
             let message = serde_json::to_string(&Cab::Speakers { speakers }).unwrap_or_default();
             told.messages[0] = Some(message.clone());

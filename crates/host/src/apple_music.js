@@ -171,7 +171,11 @@
     const kept = streams.get(key)
     if (!kept) return null
     streams.delete(key)
-    return new Response(kept.body, { status: kept.status, headers: kept.headers })
+    const response = new Response(kept.body, { status: kept.status, headers: kept.headers })
+    // 这个 m3u8 里分片是相对地址，播放器拿 `response.url` 当基准去解；`new Response` 造出来的 url 是空串，
+    // 解不出来就把这一首判成失败、跳到下一首（owner 2026-12-24 玩家的「Apple Music 歌单跳歌」）。补上原地址。
+    Object.defineProperty(response, 'url', { value: url, configurable: true })
+    return response
   }
 
   // The song after the one playing, by Apple Music's catalogue id (a Library song's own, its catalogue one).
