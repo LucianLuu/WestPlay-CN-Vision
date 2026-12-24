@@ -3,6 +3,12 @@
 What changed in each release of WestPlay. The newest release's notes are what the app shows when it offers the
 update.
 
+## 3.1.1 (2026-12-24)
+
+**🔧 修复**
+
+1. 修复酷我音乐点击「登录」只弹出 `{"error":"no such route","path":"/kuwo/login"}` 的问题：3.1.0 的安装包里带的音乐中间层仍是 12-05 的旧版（源码里早有酷我，打包时没有同步），现在已同步并加了打包断言
+
 ## 3.1.0 (2026-12-11)
 
 **🔧 修复**

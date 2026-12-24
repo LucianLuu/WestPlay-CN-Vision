@@ -29,6 +29,20 @@ if (-not (Test-Path $plugin)) { throw 'plugin build skipped: target/release has 
 Copy-Item $plugin (Join-Path $root 'app\dist-plugin\westplay.dll') -Force
 "plugin: $((Get-Item $plugin).Length) B, $((Get-Item $plugin).LastWriteTime)"
 
+# 音乐中间层（netease_layer/*.py）要跟着出：安装包带的是 `netease-layer/python/netease_layer/` 那一份
+# （`app/tauri.conf.json` 的 resources），它是 `tools/scripts/build-netease-layer.ps1` 的产物、不随源码
+# 自动更新。2026-12-24 的 3.1.0 就是这样发的：源码里早有酷我（`kuwo.py`、`/kuwo/login`），包里还是 12-05
+# 那份，玩家点「酷我音乐 → 登录」只看到 `{"error":"no such route","path":"/kuwo/login"}`。
+# 这一步把源码同步进去（解释器目录不动，只换 .py），并对酷我的登录页做一次存在性断言。
+$layerOut = Join-Path $root 'netease-layer\python\netease_layer'
+if (-not (Test-Path $layerOut)) { throw "layer staging missing: $layerOut" }
+Copy-Item (Join-Path $root 'netease_layer\*.py') $layerOut -Force
+if (-not (Test-Path (Join-Path $layerOut 'kuwo.py'))) { throw 'layer staging: kuwo.py not copied' }
+if (-not (Select-String -Path (Join-Path $layerOut 'server.py') -Pattern '/kuwo/login' -Quiet)) {
+    throw 'layer staging: server.py has no /kuwo/login route'
+}
+"layer: $((Get-ChildItem $layerOut -Filter *.py).Count) modules staged"
+
 Set-Location (Join-Path $root 'ui')
 # vite writes warnings to stderr; with `Stop` those came back as terminating errors and killed the
 # script before its patch step ran, so 3.0.5's first build shipped the unpatched panel (old main window).
